@@ -47,7 +47,7 @@ export const layout = (title, body, { herder = false, script, hero, wide = false
 </head><body>
 <header class="site${hero?.photo ? ` over${hero.height ? ` ${hero.height}` : ''}${hero.place ? ` at-${hero.place}` : ''}` : ''}">${hero?.photo ?? ''}<div class="top"><a class="brand" href="/">Twin Cities Pub Sings</a>
 ${siteMenu(seen, editing)}
-${hero ? html`<div class="hero"><h1 ${editing ? raw('data-plain="title" role="textbox" aria-label="Big title"') : ''}>${hero.title}</h1><p ${editing ? raw('data-plain="text" role="textbox" aria-label="Line under the title"') : ''}>${hero.text}</p></div>` : ''}</header>
+${hero ? html`<div class="hero"><h1>${hero.title}</h1><p>${hero.text}</p></div>` : ''}</header>
 ${seen?.me && !editing ? herderStrip(seen, editable) : ''}
 <main ${wide ? raw('class="wide"') : ''}>${body}</main>
 <footer class="site"><div><p class="brand">Twin Cities Pub Sings</p><p>Made possible by the power of song.</p></div><nav aria-label="More"><a href="/#where">When and where we sing</a><a href="/contact">Contact</a><a href="/submit">Send in a setlist</a><a href="/feed.xml">RSS</a>${herder || seen?.me ? '' : html`<a href="/login">Songherders</a>`}</nav></footer>

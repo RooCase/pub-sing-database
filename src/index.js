@@ -34,8 +34,8 @@ import { FIELDS, approve, dismiss, listSuggestions, oneLine, openCount, reopen, 
 import { answerVideo, setVideosPublic, videoList, videosFor, videosPublic } from './videos.js';
 import { askedRoud, otherListed, readRoud, roudIdeas, roudNumbers, roudRecent, setRoud } from './roud.js';
 import * as v from './views.js';
-import { sitePage, versionsPage } from './pages.js';
-import { PAGES, addPhoto, checkPage, loadPage, photoSize, photoType, savePage, versions } from './site-content.js';
+import { sitePage, versionsPage, editorPage } from './pages.js';
+import { PAGES, addPhoto, checkPage, loadPage, photoSize, photoType, savePage, versions, photoList, walk } from './site-content.js';
 
 const app = new Hono();
 // Mail apps unsubscribe people with a cross-site POST. The secret link is the permission there.
@@ -97,7 +97,7 @@ const canEdit = (c) => Boolean(c.get('me')?.admin || c.get('me')?.pages);
 async function showPage(c, page, { version = null, mode, form = null, code = 200 } = {}) {
   const db = c.env.DB, v = await loadPage(db, page, version);
   if (!v) return c.notFound();
-  const used = [v.content.hero, ...v.content.sections].flatMap((s) => [s, ...(s?.items ?? []), ...(s?.blocks ?? [])].flatMap((x) => x?.photo?.src ?? [])), sizes = new Map(await Promise.all(used.map(async (src) => [src, await photoSize(db, src)])));
+  const used = new Set(v.content.hero ? [v.content.hero.photo.src] : []); walk(v.content.blocks, (b) => { if (b.photo) used.add(b.photo.src); }); const sizes = new Map(await Promise.all([...used].map(async (src) => [src, await photoSize(db, src)])));
   return c.html(sitePage(page, v, { mode: mode ?? (canEdit(c) && c.get('herder') ? 'can' : ''), sizes, latest: await newest(db), signup: signupsOn(c.env), form: form ?? (page === 'contact' && await contactOn(c.env) ? {} : null), saved: c.req.query('saved') === '1' }), code);
 }
 app.get('/photo/:id{[0-9]+}', async (c) => {
@@ -1346,7 +1346,10 @@ app.post('/herd/pages/photo', async (c) => {
   return c.json({ src: await addPhoto(c.env.DB, bytes, w, h, c.get('me').name) });
 });
 const pageName = '/herd/pages/:page{home|about|contact}';
-app.get(`${pageName}/edit`, (c) => showPage(c, c.req.param('page'), { mode: 'edit' }));
+app.get(`${pageName}/edit`, async (c) => {
+  const db = c.env.DB, page = c.req.param('page');
+  return c.html(editorPage(page, await loadPage(db, page), { photos: await photoList(db), latest: await newest(db), signup: signupsOn(c.env), sings: await all(db.prepare('SELECT slug, name, venue FROM sings ORDER BY past, nth_monday, id')) }));
+});
 app.get(pageName, async (c) => c.html(versionsPage(c.req.param('page'), await versions(c.env.DB, c.req.param('page')), v.when)));
 app.get(`${pageName}/:id{[0-9]+}`, async (c) => {
   const page = c.req.param('page'), id = Number(c.req.param('id')), old = await loadPage(c.env.DB, page, id);

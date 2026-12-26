@@ -1,0 +1,20 @@
+/* The editor's own panels. The page in the middle uses the site's styles. */
+body:not(.in-editor) { margin: 0; font: 16px/1.5 system-ui, sans-serif; color: #212020; }
+.wait { padding: 3rem 1.5rem; text-align: center; }
+.saving { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; justify-content: flex-end; }
+.saving a { color: inherit; padding: .5rem; }
+.saving .save { font: inherit; font-weight: 600; min-height: 2.5rem; padding: .35rem 1.4rem; color: #fff; background: #212020; border: 0; border-radius: 6px; cursor: pointer; }
+.saving .save:disabled { opacity: .45; cursor: default; }
+.error { color: #a31212; margin: .35rem 0; font-size: .92rem; } .saving .error { max-width: 30rem; margin: 0; }
+.plain, .photo-field :is(textarea, select) { box-sizing: border-box; width: 100%; font: inherit; font-size: 16px; padding: .55rem .7rem; border: 1px solid #9a9a9a; border-radius: 6px; background: #fff; color: inherit; }
+.photo-field label { display: block; margin-top: .8rem; font-size: .9rem; } .photo-field label > * { margin-top: .25rem; } .photo-field input[type=range] { display: block; width: 100%; }
+.photo-field .thumb { display: block; width: 100%; max-height: 14rem; object-fit: cover; border-radius: 6px; margin-bottom: .6rem; }
+.photo-field .row { display: flex; flex-wrap: wrap; gap: .5rem; } .photo-field .row button { font: inherit; font-size: .92rem; min-height: 2.5rem; padding: .3rem .8rem; border: 1px solid #212020; border-radius: 6px; background: #fff; color: inherit; cursor: pointer; }
+.shelf { list-style: none; margin: .6rem 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: .4rem; } .shelf button { display: block; width: 100%; padding: 0; border: 2px solid transparent; border-radius: 6px; background: none; cursor: pointer; overflow: hidden; } .shelf button[aria-pressed=true] { border-color: #2f6fed; } .shelf img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; }
+.linkmark { font-size: .8rem; }
+:focus-visible { outline: 3px solid #2f6fed; outline-offset: 1px; }
+@media (max-width: 637px) { .wide-only { display: none; } .phone-only { position: fixed; right: .75rem; bottom: .9rem; z-index: 20; } .phone-only .error { position: fixed; left: .75rem; right: .75rem; bottom: 5.5rem; max-width: none; padding: .75rem 1rem; background: #fff; border: 1px solid #a31212; border-radius: 6px; } .phone-only .saving { gap: .25rem; flex-wrap: nowrap; } }
+@media (min-width: 638px) { .phone-only { display: none; } }
+/* Inside the preview */
+.in-editor .empty { display: grid; place-items: center; min-height: 9rem; padding: 1rem; border: 2px dashed currentColor; border-radius: 6px; opacity: .7; }
+.in-editor .note { margin: 0; padding: 1.5rem; text-align: center; } .in-editor .video iframe { pointer-events: none; }

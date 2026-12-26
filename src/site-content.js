@@ -1,11 +1,7 @@
 // What Home, About and Contact say, and the checks on anything saved to them. Pages are lists of sections, edited on the page itself.
+import { TONES, SPACES, BOXES, SHAPES, SIDES, COLUMNS, INSIDE, slotsOf } from './blocks.js';
 const all = async (stmt) => (await stmt.all()).results;
 export const PAGES = { home: { title: 'Home', path: '/' }, about: { title: 'About', path: '/about' }, contact: { title: 'Contact', path: '/contact' } };
-// How a photo can be cropped, how roomy a section is, and what can sit behind a block of text.
-export const SHAPES = { square: '1 / 1', classic: '3 / 2', wide: '16 / 9', tall: '3 / 4' };
-export const SPACES = { snug: 'Snug', roomy: 'Roomy' }, BOXES = { white: 'White box', gray: 'Gray box', black: 'Black box' };
-export const COLUMNS = 24; // across a free section
-export const TONES = { light: 'Gray', pale: 'Light gray', dark: 'Black' };
 
 // The pages as they came from the Squarespace site.
 const ICE_BAR = { src: 'ice-bar', alt: 'A packed pub listening to a singer under red and green neon signs.' };
@@ -72,55 +68,100 @@ export async function photoSize(db, src) {
   const id = Number(/^u(\d{1,9})$/.exec(src)?.[1] ?? 0), p = id && await db.prepare('SELECT width, height FROM site_photos WHERE id = ?').bind(id).first();
   return p ? [p.width, p.height] : null;
 }
-// A page as sent by the editor, checked and tidied. Returns a sentence when something's wrong.
+// Pages used to be lists of fixed sections. This turns one of those into the pieces the editor works with, so old versions still open.
+const isButton = /<p(?: class="(\w+)")?><a class="button( primary)?" href="([^"]*)">([^<]*)<\/a><\/p>/;
+const plainText = (x) => x.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+function pieces(words) {
+  const out = []; let rest = words ?? '', m;
+  while ((m = isButton.exec(rest))) {
+    if (m.index) out.push({ type: 'Text', html: rest.slice(0, m.index) });
+    out.push({ type: 'Button', label: plainText(m[4]), href: plainText(m[3]), ...(m[2] && { primary: true }), ...(m[1] && { side: m[1] }) });
+    rest = rest.slice(m.index + m[0].length);
+  }
+  if (rest) out.push({ type: 'Text', html: rest });
+  return out;
+}
+export function upgrade(content) {
+  if (content.blocks) return content;
+  const media = (s) => (s.video ? [{ type: 'Video', video: s.video }] : s.photo ? [{ type: 'Photo', photo: s.photo }] : []);
+  const blocks = content.sections.map((s) => {
+    const look = { tone: s.tone, ...(s.space && { space: s.space }) };
+    if (s.type === 'where') return { type: 'Where', ...look, html: s.html, places: s.places };
+    if (s.type === 'setlists') return { type: 'Setlists', ...look, html: s.html, more: s.more };
+    if (s.type === 'faq') return { type: 'Questions', ...look, html: s.html, items: s.items };
+    if (s.type === 'free') return { type: 'Section', ...look, inside: s.blocks.flatMap((b) => { const kids = [...media(b), ...pieces(b.html)]; return b.box ? [{ type: 'Box', box: b.box, inside: kids }] : kids; }) };
+    if (s.type === 'tiles') {
+      const rows = []; for (let i = 0; i < s.items.length; i += 3) rows.push(s.items.slice(i, i + 3));
+      return { type: 'Section', ...look, inside: [...pieces(s.html), ...rows.map((r) => ({ type: 'Columns', count: Math.max(2, r.length), ...Object.fromEntries(COLUMNS.slice(0, Math.max(2, r.length)).map((c, i) => [c, r[i] ? [{ type: 'Box', box: 'white', inside: [...media(r[i]), ...pieces(r[i].html)] }] : []])) }))] };
+    }
+    const words = pieces(s.html), beside = media(s), flip = s.side === 'left', n = s.split ?? 6;
+    if (!beside.length || !words.length) return { type: 'Section', ...look, inside: [...words, ...beside] };
+    // A photo on the left still comes after the words on a phone, as it did before.
+    return { type: 'Section', ...look, inside: [{ type: 'Columns', count: 2, ...(n !== 6 && { split: flip ? 12 - n : n }), ...(s.middle && { middle: true }), ...(flip && { swap: true }), one: flip ? beside : words, two: flip ? words : beside }] };
+  });
+  return { hero: content.hero, blocks };
+}
+export const walk = (list, see) => { for (const b of list ?? []) { see(b); for (const k of slotsOf(b.type)) walk(b[k], see); } };
+
+// A page as sent by the editor, checked and rebuilt from only what's known. Returns a sentence when something's wrong.
 export async function checkPage(db, page, given) {
-  if (!PAGES[page] || !given || typeof given !== 'object' || !Array.isArray(given.sections)) return 'That page couldn’t be read.';
-  if (!given.sections.length) return 'A page needs at least one section.';
-  if (given.sections.length > 40) return 'That’s more than 40 sections.';
-  const whole = (x, low, high) => (Number.isFinite(Number(x)) ? Math.min(high, Math.max(low, Math.round(Number(x)))) : low);
+  if (!PAGES[page] || !given || typeof given !== 'object' || !Array.isArray(given.blocks)) return 'That page couldn’t be read.';
+  if (!given.blocks.length) return 'A page needs at least one section.';
+  if (given.blocks.length > 40) return 'That’s more than 40 sections.';
+  const whole = (x, low, high) => (Number.isFinite(Number(x)) ? Math.min(high, Math.max(low, Math.round(Number(x)))) : low), one = (x, list) => (Object.hasOwn(list, x ?? '') ? x : null);
+  const list = (x, max) => (Array.isArray(x) ? x : []).slice(0, max);
   const photo = async (p) => {
     const src = plain(p?.src, 20); if (!src || !await photoSize(db, src)) return null;
     const focus = Array.isArray(p.focus) && p.focus.length === 2 ? p.focus.map((x) => whole(x, 0, 100)) : null;
-    return { src, alt: plain(p.alt, 300), ...(Object.hasOwn(SHAPES, p.shape ?? '') && { shape: p.shape }), ...(focus && focus.join() !== '50,50' && { focus }) };
+    return { src, alt: plain(p.alt, 300), ...(one(p.shape, SHAPES) && { shape: p.shape }), ...(focus && focus.join() !== '50,50' && { focus }) };
   };
-  const slugs = new Set((await all(db.prepare('SELECT slug FROM sings'))).map((s) => s.slug)), sections = [];
-  for (const s of given.sections) {
-    const tone = Object.hasOwn(TONES, s?.tone) ? s.tone : 'light', html = cleanHtml(s?.html), before = sections.length;
-    if (s?.type === 'text') { const p = await photo(s.photo), video = /^[\w-]{11}$/.test(s.video ?? '') ? s.video : ''; if (html || p || video) sections.push({ type: 'text', tone, side: s.side === 'left' ? 'left' : 'right', html, ...(video ? { video } : p && { photo: p }), ...((video || p) && s.split && whole(s.split, 3, 9) !== 6 && { split: whole(s.split, 3, 9) }), ...(s.middle === true && { middle: true }) }); }
-    else if (s?.type === 'where') sections.push({ type: 'where', tone, html, places: (Array.isArray(s.places) ? s.places : []).slice(0, 20).map((x) => ({ slug: slugs.has(x?.slug) ? x.slug : '', day: plain(x?.day, 80), what: plain(x?.what, 120), at: plain(x?.at, 120), address: plain(x?.address, 200) })).filter((x) => x.day || x.what || x.at || x.address) });
-    else if (s?.type === 'setlists') sections.push({ type: 'setlists', tone, html, more: cleanHtml(s.more) });
-    else if (s?.type === 'faq') sections.push({ type: 'faq', tone, html, items: (Array.isArray(s.items) ? s.items : []).slice(0, 60).map((x) => ({ q: plain(x?.q, 300), html: cleanHtml(x?.html) })).filter((x) => x.q || x.html) });
-    else if (s?.type === 'tiles') {
-      const items = [];
-      for (const x of (Array.isArray(s.items) ? s.items : []).slice(0, 24)) { const p = await photo(x?.photo), words = cleanHtml(x?.html); if (words || p) items.push({ html: words, ...(p && { photo: p }), ...(x.w && { w: whole(x.w, 2, 12) }) }); }
-      if (html || items.length) sections.push({ type: 'tiles', tone, html, items });
+  const slugs = new Set((await all(db.prepare('SELECT slug FROM sings'))).map((s) => s.slug));
+  const side = (b) => (SIDES.includes(b.side) && b.side !== 'left' ? { side: b.side } : {});
+  let count = 0;
+  const inside = async (given, parent) => {
+    const kids = [];
+    for (const b of list(given, 100)) { if (!INSIDE[parent].includes(b?.type) || b.props) throw new Error('One of the pieces couldn’t be read.'); const kid = await PIECE[b.type](b); if (kid) kids.push({ type: b.type, ...kid }); }
+    return kids;
+  };
+  const PIECE = {
+    Text: async (b) => { const html = cleanHtml(b.html); return html && { html }; },
+    Photo: async (b) => { const p = await photo(b.photo); return p && { photo: p, ...(b.width && whole(b.width, 20, 100) < 100 && { width: whole(b.width, 20, 100) }), ...side(b) }; },
+    Video: async (b) => (/^[\w-]{11}$/.test(b.video ?? '') ? { video: b.video } : null),
+    Button: async (b) => { const label = plain(b.label, 80); return label && { label, href: safeLink(b.href), ...(b.primary === true && { primary: true }), ...side(b) }; },
+    Columns: async (b) => {
+      const n = whole(b.count ?? 2, 2, 4), cols = {}; let any = false;
+      for (const c of COLUMNS.slice(0, n)) { cols[c] = await inside(b[c], 'Columns'); any ||= cols[c].length > 0; }
+      const split = b.split ? whole(b.split, 3, 9) : 6;
+      return any && { count: n, ...(n === 2 && split !== 6 && { split }), ...(b.middle === true && { middle: true }), ...(b.swap === true && { swap: true }), ...cols };
+    },
+    Box: async (b) => { const kids = await inside(b.inside, 'Box'); return kids.length && { box: one(b.box, BOXES) ?? 'white', inside: kids }; },
+    Section: async (b) => { const kids = await inside(b.inside, 'Section'); return kids.length && { ...look(b), inside: kids }; },
+    Where: async (b) => ({ ...look(b), html: cleanHtml(b.html), places: list(b.places, 20).map((x) => ({ slug: slugs.has(x?.slug) ? x.slug : '', day: plain(x?.day, 80), what: plain(x?.what, 120), at: plain(x?.at, 120), address: plain(x?.address, 200) })).filter((x) => x.day || x.what || x.at || x.address) }),
+    Setlists: async (b) => ({ ...look(b), html: cleanHtml(b.html), more: cleanHtml(b.more) }),
+    Questions: async (b) => ({ ...look(b), html: cleanHtml(b.html), items: list(b.items, 60).map((x) => ({ q: plain(x?.q, 300), html: cleanHtml(x?.html) })).filter((x) => x.q || x.html) }),
+  };
+  const look = (b) => ({ tone: one(b.tone, TONES) ?? 'light', ...(one(b.space, SPACES) && { space: b.space }) }), blocks = [];
+  try {
+    for (const b of given.blocks) {
+      if (!['Section', 'Where', 'Setlists', 'Questions'].includes(b?.type) || b.props) return 'One of the sections couldn’t be read.';
+      const made = await PIECE[b.type](b); if (made) blocks.push({ type: b.type, ...made });
     }
-    else if (s?.type === 'free') {
-      const blocks = [];
-      for (const b of (Array.isArray(s.blocks) ? s.blocks : []).slice(0, 60)) {
-        const w = whole(b?.w, 1, COLUMNS), at = { x: whole(b?.x, 0, COLUMNS - w), y: whole(b?.y, 0, 300), w, h: whole(b?.h, 1, 120), z: whole(b?.z, 0, 99) }, words = cleanHtml(b?.html), p = await photo(b?.photo);
-        if (/^[\w-]{11}$/.test(b?.video ?? '')) blocks.push({ ...at, video: b.video });
-        else if (p) blocks.push({ ...at, photo: p });
-        else if (words) blocks.push({ ...at, html: words, ...(Object.hasOwn(BOXES, b.box ?? '') && { box: b.box }), ...(['middle', 'bottom'].includes(b.sit) && { sit: b.sit }) });
-      }
-      // Top to bottom, then left to right: the order phones and screen readers use.
-      const top = Math.min(...blocks.map((b) => b.y)); blocks.sort((a, b) => a.y - b.y || a.x - b.x);
-      if (blocks.length) sections.push({ type: 'free', tone, blocks: blocks.map((b) => ({ ...b, y: b.y - top })) });
-    }
-    else return 'One of the sections couldn’t be read.';
-    if (sections.length > before && Object.hasOwn(SPACES, s.space ?? '')) sections.at(-1).space = s.space;
-  }
-  if (!sections.length) return 'Every section is empty, so nothing was saved.';
+  } catch (e) { if (/couldn’t be read/.test(e.message)) return e.message; throw e; }
+  walk(blocks, () => { count += 1; });
+  if (count > 400) return 'That page has more than 400 pieces. Take some out and save again.';
+  if (!blocks.length) return 'Every section is empty, so nothing was saved.';
   let hero = null;
   if (ORIGINAL[page].hero) { hero = { title: plain(given.hero?.title, 200), text: plain(given.hero?.text, 400), photo: await photo(given.hero?.photo) ?? ORIGINAL[page].hero.photo, ...(['short', 'tall'].includes(given.hero?.height) && { height: given.hero.height }), ...(['left', 'right'].includes(given.hero?.place) && { place: given.hero.place }) }; if (!hero.title) return 'The big title at the top is empty.'; }
-  return { hero, sections };
+  return { hero, blocks };
 }
+// Every photo there is to choose from: the ones that came with the site, then uploads, newest first.
+export const photoList = async (db) => [...(await all(db.prepare('SELECT id, width, height FROM site_photos ORDER BY id DESC LIMIT 200'))).map((p) => ({ src: `u${p.id}`, width: p.width, height: p.height })), ...Object.entries(BUILT_IN).map(([src, [width, height]]) => ({ src, width, height }))];
 
 // Version 0 is the original.
 export async function loadPage(db, page, id = null) {
-  if (id === 0) return { id: 0, content: ORIGINAL[page] };
+  if (id === 0) return { id: 0, content: upgrade(ORIGINAL[page]) };
   const row = await db.prepare(`SELECT * FROM page_versions WHERE page = ?1 ${id === null ? '' : 'AND id = ?2'} ORDER BY id DESC LIMIT 1`).bind(...(id === null ? [page] : [page, id])).first();
-  return row ? { ...row, content: JSON.parse(row.content) } : id === null ? { id: 0, content: ORIGINAL[page] } : null;
+  return row ? { ...row, content: upgrade(JSON.parse(row.content)) } : id === null ? { id: 0, content: upgrade(ORIGINAL[page]) } : null;
 }
 export const savePage = (db, page, content, who) => db.prepare('INSERT INTO page_versions (page, content, at, who) VALUES (?, ?, ?, ?)').bind(page, JSON.stringify(content), new Date().toISOString(), who).run();
 export const versions = (db, page) => all(db.prepare('SELECT id, at, who FROM page_versions WHERE page = ? ORDER BY id DESC LIMIT 200').bind(page));

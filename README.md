@@ -48,6 +48,9 @@ The form on Contact emails everyone on the **Who gets messages** page (`/herd/me
 ### Editing those pages
 Admins, and songherders marked "Can edit Home, About and Contact" on the Songherders page, get **Edit this page** on each one. Every save is a new row in `page_versions`, and any version can be brought back. The original text is in `src/site-content.js`. Added photos are in the database, so backups include them. `cleanHtml` rebuilds everything typed from a short list of allowed tags; keep it that way.
 
+The editor is [Puck](https://puckeditor.com), in `editor/`. A page is a list of pieces (sections, columns, boxes, text, photos, videos, buttons), and `src/blocks.js` draws each one for both the site and the editor. `checkPage` in `src/site-content.js` checks what comes back.
+After changing `editor/` or `src/blocks.js`, run `npm install`, then `npm run build:editor`, and commit `public/editor/`. The site runs from that built copy, so React and Puck are only needed for building. Visitors never load either. A test fails if the built copy is out of date.
+
 ## Email
 Sent through SMTP2GO, on the free account shared with the Morris roster. Off until `.env` has both `SMTP2GO_API_KEY` and
 `MAIL_FROM`, for example `MAIL_FROM="Twin Cities Pub Sings <setlists@tcpubsings.org>"`. Optional: `MAIL_REPLY_TO`,

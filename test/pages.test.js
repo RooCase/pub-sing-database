@@ -5,7 +5,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { tmpdir } from 'node:os';
 import { openDatabase } from '../src/sqlite-d1.js';
 import { addPerson, setPassword, setPerson } from '../src/accounts.js';
-import { ORIGINAL, checkPage, cleanHtml, safeLink } from '../src/site-content.js';
+import { ORIGINAL as FIRST, checkPage, cleanHtml, safeLink, upgrade } from '../src/site-content.js';
+import { sourceHash } from '../scripts/build-editor.js';
 import app from '../src/index.js';
 
 const H = 'https://x.test'; let ip = 0;
@@ -21,7 +22,8 @@ async function setup() {
   const person = async (name, admin, pages) => { const { id } = await addPerson(db, name, admin); await setPassword(db, id, name.toLowerCase(), 'long enough pass'); if (pages) await setPerson(db, id, { pages: 1 }); return client({ login: name.toLowerCase(), password: 'long enough pass' }); };
   return { db, env, person, client, out: await client() };
 }
-const copy = (x) => structuredClone(x);
+const copy = (x) => structuredClone(x), ORIGINAL = Object.fromEntries(Object.entries(FIRST).map(([k, c]) => [k, upgrade(c)]));
+const section = (...inside) => ({ type: 'Section', tone: 'light', inside }), words = (html) => ({ type: 'Text', html });
 
 test('nothing typed into a page can run or load anything', () => {
   for (const x of ['<img src=x onerror=alert(1)>', '<script>alert(1)</script>', '<iframe src="https://e.test"></iframe>', '<p style="x" onclick="y">', '<a href="javascript:alert(1)">', '<a href="&#106;avascript:alert(1)">', '<a href="java\nscript:x">', '<svg onload=x>', '<scr<script>ipt>', '<!--<p>-->', '<a href="//e.test">'])
@@ -34,7 +36,7 @@ test('the original pages survive a save unchanged', async () => {
 });
 test('only admins and people given the job can edit pages', async () => {
   const { db, person, client, out } = await setup(), roo = await person('Roo', true), wally = await person('Wally', false, true), di = await person('Di', false), shared = await client({ password: 'pass' });
-  for (const c of [roo, wally]) { assert.match(await c.text('/about'), /Edit this page/); assert.match(await c.text('/herd/pages/about/edit'), /page-editor\.js/); }
+  for (const c of [roo, wally]) { assert.match(await c.text('/about'), /Edit this page/); assert.match(await c.text('/herd/pages/about/edit'), /editor\/editor\.js/); }
   for (const c of [di, shared, out]) {
     assert.doesNotMatch(await c.text('/about'), /Edit this page|data-rich/); assert.notEqual((await c.go('/herd/pages/about/edit')).status, 200);
     assert.notEqual((await c.save('about', 0, copy(ORIGINAL.about))).status, 200); assert.notEqual((await c.post('/herd/pages/about/restore', { id: 0 })).status, 200); assert.notEqual((await c.go('/herd/pages/photo?w=1&h=1', { method: 'POST', body: new Uint8Array([0xff, 0xd8, 0xff]) })).status, 200);
@@ -44,10 +46,10 @@ test('only admins and people given the job can edit pages', async () => {
   assert.match(await (await roo.post('/herd/people', { name: 'New', pages: '1' })).text(), /Send this link to New/); assert.equal((await db.prepare("SELECT pages FROM herders WHERE name = 'New'").first()).pages, 1);
 });
 test('a save shows at once, two people can’t overwrite each other, and any version comes back', async () => {
-  const { person, out } = await setup(), wally = await person('Wally', false, true), a = copy(ORIGINAL.home); a.hero.title = 'Sing <with> us'; a.sections = [a.sections[2], a.sections[0], { type: 'text', tone: 'dark', html: '<p>Hi <b>all</b><script>x</script></p>', video: 'dQw4w9WgXcQ' }];
+  const { person, out } = await setup(), wally = await person('Wally', false, true), a = copy(ORIGINAL.home); a.hero.title = 'Sing <with> us'; a.blocks = [a.blocks[2], a.blocks[0], { ...section(words('<p>Hi <b>all</b><script>x</script></p>'), { type: 'Video', video: 'dQw4w9WgXcQ' }), tone: 'dark' }];
   assert.equal((await wally.save('home', 0, a)).status, 200); const page = await out.text('/'); assert.match(page, /Sing &lt;with&gt; us/); assert.match(page, /Hi <strong>all<\/strong><\/p>/); assert.match(page, /embed\/dQw4w9WgXcQ/); assert.doesNotMatch(page, /Frequently asked/); assert.ok(page.indexOf('been singing') < page.indexOf('1607 Park'));
   const late = await wally.save('home', 0, a); assert.equal(late.status, 409); assert.match((await late.json()).error, /Wally saved this page/);
-  for (const bad of [null, { sections: [] }, { hero: a.hero, sections: [{ type: 'nope' }] }, { hero: { title: ' ' }, sections: a.sections }]) assert.equal((await wally.save('home', 1, bad)).status, 400);
+  for (const bad of [null, { blocks: [] }, { hero: a.hero, blocks: [{ type: 'nope' }] }, { hero: a.hero, blocks: [section({ type: 'Section', inside: [] })] }, { hero: a.hero, blocks: [section({ type: 'Text', props: { html: '<p>x</p>' } })] }, { hero: a.hero, blocks: [section(words(''))] }, { hero: { title: ' ' }, blocks: a.blocks }]) assert.equal((await wally.save('home', 1, bad)).status, 400);
   assert.match(await wally.text('/herd/pages/home'), /showing now.*Wally[\s\S]*The original/); assert.match(await wally.text('/herd/pages/home/0'), /Only you can see this preview[\s\S]*Frequently asked/);
   await wally.post('/herd/pages/home/restore', { id: '0' }); assert.match(await out.text('/'), /Frequently asked/); assert.match(await wally.text('/herd/history'), /Brought back an earlier Home page[\s\S]*Edited the Home page/); assert.equal((await wally.go('/herd/pages/home/99')).status, 404);
 });
@@ -55,8 +57,8 @@ test('photos are checked by what they are, and served as pictures only', async (
   const { person, out } = await setup(), wally = await person('Wally', false, true), send = (b, q = 'w=10&h=20') => wally.go(`/herd/pages/photo?${q}`, { method: 'POST', body: b, headers: { 'content-type': 'image/png' } });
   const webp = new Uint8Array([...'RIFF1234WEBPdata'].map((c) => c.charCodeAt(0))); assert.equal((await (await send(webp)).json()).src, 'u1'); const r = await out.go('/photo/1'); assert.equal(r.headers.get('content-type'), 'image/webp'); assert.equal(r.headers.get('x-content-type-options'), 'nosniff'); assert.deepEqual(new Uint8Array(await r.arrayBuffer()), webp);
   for (const [b, q] of [[new TextEncoder().encode('<svg onload=x>')], [webp, 'w=0&h=2'], [webp, 'w=x&h=2']]) assert.equal((await send(b, q)).status, 400); assert.equal((await send(new Uint8Array(4_000_001))).status, 413); assert.equal((await out.go('/photo/9')).status, 404);
-  const a = copy(ORIGINAL.about); a.sections[0].photo = { src: 'u1', alt: 'Us "singing"' }; await wally.save('about', 0, a); assert.match(await out.text('/about'), /src="\/photo\/1" width="10" height="20" alt="Us &quot;singing&quot;"/);
-  a.sections[0].photo = { src: 'u77', alt: '' }; await wally.save('about', 1, a); assert.doesNotMatch(await out.text('/about'), /<div class="pic">/);
+  const a = copy(ORIGINAL.about); const [cols] = a.blocks[0].inside; cols.two[0].photo = { src: 'u1', alt: 'Us "singing"' }; await wally.save('about', 0, a); assert.match(await out.text('/about'), /src="\/photo\/1" width="10" height="20" alt="Us &quot;singing&quot;"/);
+  cols.two[0].photo = { src: 'u77', alt: '' }; await wally.save('about', 1, a); assert.doesNotMatch(await out.text('/about'), /<div class="pic">/);
 });
 
 test('setlists, songs, singers and writers sit under The Music, and stay open in that part of the site', async () => {
@@ -92,21 +94,28 @@ test('admins choose who gets messages, and Home is in the menu', async () => {
   assert.match(await out.text('/'), /<a href="\/" aria-current="page">Home/); for (const x of ['/about', '/songs']) assert.match(await out.text(x), /<nav aria-label="Main"><a href="\/" >Home/);
 });
 
-test('tiles are saved, cleaned and shown with their photos', async () => {
-  const { person, out } = await setup(), wally = await person('Wally', false, true), a = copy(ORIGINAL.about);
-  a.sections.push({ type: 'tiles', tone: 'pale', html: '<h2>Boxes</h2>', items: [{ html: '<h3>One</h3><p onclick="x">Hi<script>y</script></p>', photo: { src: 'wabun', alt: 'Singers' } }, { html: '', photo: { src: 'u99', alt: '' } }, { html: '<p>Two</p>' }, null] });
-  assert.equal((await wally.save('about', 0, a)).status, 200); const t = await out.text('/about'), box = t.slice(t.indexOf('<ul class="tiles">')); assert.equal(box.slice(0, box.indexOf('</ul>')).match(/<li>/g).length, 2);
-  assert.match(box, /photos\/wabun-1100\.webp[^>]*width="1100" height="1467" alt="Singers"[\s\S]*<h3>One<\/h3><p>Hi<\/p>[\s\S]*<p>Two<\/p>/); assert.doesNotMatch(t, /onclick|data-rich/);
-  assert.match(await wally.text('/herd/pages/about/edit'), /data-rich="tile"[\s\S]*<template data-new="tiles">/);
-});
-
-test('sizes, positions and crops are kept, and only sensible ones', async () => {
+test('boxes, columns, buttons and photos are saved, cleaned and shown', async () => {
   const { db, person, out } = await setup(), wally = await person('Wally', false, true), a = copy(ORIGINAL.home);
   assert.equal(cleanHtml('<p class="x center" style="a">A</p><h2 class="right">B</h2><p class="evil">C</p><h3 class="center"><br></h3>'), '<p class="center">A</p><h2 class="right">B</h2><p>C</p>');
+  assert.equal(cleanHtml('<ul><li><p>One</p></li><li><p>Two <strong>b</strong></p></li></ul>'), '<ul><li>One</li><li>Two <strong>b</strong></li></ul>');
   a.hero = { ...a.hero, height: 'tall', place: 'left', photo: { src: 'merlins', alt: '', focus: [10, 200] } };
-  a.sections = [{ type: 'free', tone: 'pale', space: 'roomy', blocks: [{ x: 30, y: 9, w: 6, h: 0, z: 2, html: '<p>Low</p>', box: 'white', sit: 'middle' }, { x: 5, y: 4, w: 99, h: 7, z: 1, photo: { src: 'wabun', alt: 'Us', shape: 'nope' } }, { x: '1;color:red', y: 4, w: 3, h: 2, z: 1, html: '<p>Left</p>', box: '" onclick="' }, { x: 1, y: 1, w: 1, h: 1, html: '' }, { x: 0, y: 5, w: 8, h: 8, z: 3, video: 'dQw4w9WgXcQ' }] },
-    { type: 'text', tone: 'light', side: 'left', split: 8, middle: true, html: '<p>T</p>', photo: { src: 'wabun', alt: '', shape: 'square', focus: [20, 80] } }, { type: 'tiles', tone: 'dark', space: 'huge', items: [{ html: '<p>A</p>', w: 3 }, { html: '<p>B</p>', w: 50 }] }];
-  const got = await checkPage(db, 'home', a); assert.deepEqual(got.sections[0].blocks.map((b) => [b.x, b.y, b.w, b.h]), [[0, 0, 24, 7], [0, 0, 3, 2], [0, 1, 8, 8], [18, 5, 6, 1]]); assert.equal(got.sections[0].blocks[1].box, undefined); assert.equal(got.sections[0].blocks[0].photo.shape, undefined); assert.deepEqual(got.hero.photo.focus, [10, 100]); assert.deepEqual(got.sections[2].items.map((i) => i.w), [3, 12]); assert.equal(got.sections[2].space, undefined);
+  a.blocks = [{ ...section({ type: 'Columns', count: 3, split: 9, one: [{ type: 'Box', box: '" onclick="', inside: [words('<h3>One</h3><p onclick="x">Hi<script>y</script></p>'), { type: 'Photo', photo: { src: 'wabun', alt: 'Singers', shape: 'square', focus: [20, 80] }, width: 50, side: 'center' }] }], two: [{ type: 'Photo', photo: { src: 'u99' } }], four: [words('<p>Hidden column</p>')] }), tone: 'pale', space: 'roomy' },
+    { ...section({ type: 'Columns', count: 2, split: 8, middle: true, swap: true, one: [words('<p>T</p>')], two: [{ type: 'Button', label: ' Go <b> ', href: 'javascript:alert(1)', primary: true, side: 'right' }, { type: 'Button', label: 'Songs', href: '/songs?a=1&b=2' }, { type: 'Button', label: ' ', href: '/x' }] }), tone: 'red', space: 'huge' }];
+  const got = await checkPage(db, 'home', a), [one] = got.blocks[0].inside, [two] = got.blocks[1].inside;
+  assert.deepEqual(got.hero.photo.focus, [10, 100]); assert.equal(one.split, undefined); assert.equal(one.four, undefined); assert.deepEqual(one.two, []); assert.equal(one.one[0].box, 'white'); assert.equal(got.blocks[1].tone, 'light'); assert.equal(got.blocks[1].space, undefined); assert.deepEqual(two.two.map((b) => b.href), ['', '/songs?a=1&b=2']);
+  assert.deepEqual(await checkPage(db, 'home', copy(got)), got);
   assert.equal((await wally.save('home', 0, a)).status, 200); const t = await out.text('/');
-  assert.match(t, /class="site over tall at-left"/); assert.match(t, /object-position:10% 100%/); assert.match(t, /class="band pale roomy"/); assert.match(t, /class="block box-white sit-middle" style="--x:18;--y:5;--w:6;--h:1;--z:2"/); assert.match(t, /class="side flip middle" data-split="8" style="--cols:4fr 8fr;--f:0\.333/); assert.match(t, /style="aspect-ratio:1 \/ 1;max-height:none;object-position:20% 80%"/); assert.match(t, /class="tiles sized"><li style="--w:3">/); assert.doesNotMatch(t, /color:red|onclick/);
+  assert.match(t, /class="site over tall at-left"/); assert.match(t, /object-position:10% 100%/); assert.match(t, /class="band pale roomy"/); assert.match(t, /class="cols n3"><div class="col"><div class="box box-white"><div class="in"><div class="rich"><h3>One<\/h3><p>Hi<\/p><\/div><div class="pic at-center" style="--wide:50%"><img [^>]*wabun-1100\.webp[^>]*width="1100" height="1467" alt="Singers"[^>]*style="aspect-ratio:1 \/ 1;max-height:none;object-position:20% 80%">/);
+  assert.match(t, /class="cols n2 middle swap" style="--cols:8fr 4fr"/); assert.match(t, /<p class="go at-right"><a class="button primary">Go &lt;b&gt;<\/a><\/p><p class="go"><a class="button" href="\/songs\?a=1&amp;b=2">Songs<\/a>/); assert.doesNotMatch(t, /onclick|javascript:|Hidden column/);
+});
+test('versions saved by the old editor still open, with nothing lost', async () => {
+  const { db, person, out } = await setup(), wally = await person('Wally', false, true);
+  const old = { hero: FIRST.home.hero, sections: [{ type: 'text', tone: 'dark', side: 'left', split: 8, middle: true, html: '<h2>Hi</h2><p class="center"><a class="button primary" href="/a?b=1&amp;c=2">Go &amp; see</a></p><p>After</p>', photo: { src: 'wabun', alt: 'Us' } },
+    { type: 'free', tone: 'light', blocks: [{ x: 0, y: 0, w: 8, h: 2, z: 1, html: '<p>Loose</p>', box: 'gray' }, { x: 9, y: 0, w: 8, h: 2, z: 1, video: 'dQw4w9WgXcQ' }] }, { type: 'tiles', tone: 'pale', space: 'snug', html: '<h2>Tiles</h2>', items: ['A', 'B', 'C', 'D'].map((x) => ({ html: `<p>Tile ${x}</p>` })) }] };
+  await db.prepare("INSERT INTO page_versions (page, content, at, who) VALUES ('home', ?, '2026-12-24T00:00:00Z', 'Wally')").bind(JSON.stringify(old)).run();
+  const t = await out.text('/'); for (const x of [/Hi<\/h2>/, /<p class="go at-center"><a class="button primary" href="\/a\?b=1&amp;c=2">Go &amp; see<\/a>/, /After/, /class="cols n2 middle swap" style="--cols:4fr 8fr"/, /alt="Us"/, /box-gray"[\s\S]*Loose/, /embed\/dQw4w9WgXcQ/, /band pale snug/, /Tile A[\s\S]*Tile D/]) assert.match(t, x);
+  assert.deepEqual(await checkPage(db, 'home', upgrade(old)), upgrade(old)); assert.match(await wally.text('/herd/pages/home/edit'), /"base":1/);
+});
+test('the editor in public/ was built from the code here, and calls no outside servers', () => {
+  assert.equal(readFileSync('public/editor/built-from.txt', 'utf8').trim(), sourceHash(), 'Run: npm run build:editor'); for (const f of ['editor.js', 'editor.css']) assert.doesNotMatch(readFileSync(`public/editor/${f}`, 'utf8'), /cdn\.puck|rsms\.me|fonts\.google/);
 });

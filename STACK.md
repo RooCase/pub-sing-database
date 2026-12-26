@@ -4,7 +4,7 @@
 
 The site records who sang what at Twin Cities pub sings. A songherder enters a setlist once. It then appears on the website and in the RSS feed, and can be sent to the email list or copied to Facebook. It holds 356 setlists from April 2012 on, with about 9,500 songs sung, 3,600 different songs and 850 singers' names.
 
-It's one small program and one database file on a Raspberry Pi. There's no separate database server, no front-end framework and no build step.
+It's one small program and one database file on a Raspberry Pi. There's no separate database server, and visitors' pages use no front-end framework. The one part that's built ahead of time is the page editor.
 
 ## The stack
 
@@ -15,9 +15,10 @@ It's one small program and one database file on a Raspberry Pi. There's no separ
 | Web framework | Hono 5. Pages are built on the server and sent as finished HTML |
 | Database | SQLite, through Node's built-in driver. One file of about 12 MB |
 | In the browser | Plain JavaScript, only on pages that need it. Most forms still work without it |
+| Page editor | Puck, a free drag-and-drop editor made with React. Only people editing Home, About and Contact load it |
 | Look | One hand-written stylesheet, with the Libre Baskerville and Almarai fonts served from the site |
 | PDF reading | pdf.js, in the browser, for old Facebook posts saved as PDFs |
-| Tests | Node's built-in test runner: 222 tests in 41 files. Playwright checks pages in a real browser |
+| Tests | Node's built-in test runner: about 220 tests. Playwright checks pages in a real browser |
 
 The code is about 6,100 lines for the site, 1,000 for the browser and 2,700 for tests.
 
@@ -26,6 +27,7 @@ The code is about 6,100 lines for the site, 1,000 for the browser and 2,700 for 
 - **Server:** a Raspberry Pi 4 (8 GB), at home. A systemd user service keeps the program running and restarts it if it crashes.
 - **Internet:** a Cloudflare tunnel, running in a Docker container, connects the Pi to the web address, so nothing has to be opened on the home router.
 - **Speed:** slow work, such as matching thousands of titles, runs on a second processor core so it doesn't hold up other pages.
+- **Code:** in Git, with a public copy on GitHub. Passwords, data and working notes stay on the Pi.
 - **Updates:** one script runs every test, backs up the data, updates the database, restarts the site and opens every setlist to check it. It stops at the first problem.
 
 ## Outside services
