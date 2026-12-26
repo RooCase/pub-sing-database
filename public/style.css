@@ -248,3 +248,8 @@ body:has(main.wide) .strip { padding-inline: max(1.25rem, calc((100% - 72.5rem) 
 @supports not selector(:has(a)) { .step, .other { display: block; } }
 .roud-ask { margin: 0 0 1rem; } .roud-ask fieldset { margin-bottom: .4rem; } .roud-ask .help { display: none; margin: 0; } .roud-ask:has(input:checked:not([value=""])) .help { display: block; }
 .pairing > button[hidden] { display: none; } .pairing .option span, .tile strong { color: var(--text); font-size: 1rem; } button.tile:hover strong { color: #fff; } .pairing .more { margin: 0; } .pairing .more button { padding: .5rem 1rem; } .skip { margin-top: .25rem; }
+/* Edit this song: pick what to change, and only that opens */
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: .6rem; }
+.edit { margin: 1.25rem 0; } .edit .tiles { margin: .75rem 0 1rem; } a.tile { color: var(--text); text-decoration: none; } a.tile:hover { border-color: var(--ink); } .edit .step > :first-child, .edit .step form > label:first-of-type { margin-top: 0; } .edit fieldset { border: 0; margin: 1rem 0; padding: 0; min-width: 0; } .edit legend { padding: 0; font-weight: 700; } .edit .option span { font-weight: 400; }
+.edit:has(input[name=edit][value=title]:checked) [data-for=title], .edit:has(input[name=edit][value=names]:checked) [data-for=names], .edit:has(input[name=edit][value=link]:checked) [data-for=link], .edit:has(input[name=edit][value=writer]:checked) [data-for=writer], .edit:has(input[name=edit][value=roud]:checked) [data-for=roud], .edit:has(input[name=edit][value=words]:checked) [data-for=words] { display: block; }
+.leads:empty { display: none; } .leads { margin: 1rem 0; font: 1.1rem/1.45 var(--serif); }

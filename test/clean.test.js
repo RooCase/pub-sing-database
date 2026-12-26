@@ -72,3 +72,18 @@ test('another name for a song, or an undone correction, is left as typed', async
   let x = await setup(); await x.say({ answer: 'same', old: 'keep' }); assert.equal(await typed(x), undefined);
   x = await setup(); await x.say({ answer: 'same', old: 'fix' }); await undo(x.db, 1); assert.equal(await typed(x), undefined);
 });
+test('Link two songs asks the same card, and ends on the song', async () => {
+  const x = await setup(), url = `/herd/link?a=${encodeURIComponent(A)}&b=${encodeURIComponent(B)}`, link = (more) => x.say({ from: 'link', ...more });
+  assert.match((await x.go('/herd/link?a=Nope&b=Lone+Song')).text, /“Nope” isn’t on any setlist/); assert.match((await x.go('/herd/link?a=Lone+Song&b=lone+song')).text, /are already one song/);
+  const card = (await x.go(url)).text; assert.match(card, /Are these the same song\?/); assert.match(card, /Which song leads\?/); assert.match(card, /name="from" value="link"/); assert.match(card, /name="family"/);
+  assert.equal((await link({ answer: 'related' })).to, `/herd/link?a=${encodeURIComponent(A).replace(/%20/g, '%20')}&b=${encodeURIComponent(B)}&done=how`); assert.match((await x.go(`${url}&done=how`)).text, /Choose how they’re related/);
+  assert.equal((await link({ answer: 'related', how: 'parody', first: 'a', family: 'Shepherds' })).to, '/songs/while-shepherds-watched?done=linked');
+  const page = (await x.go('/songs/while-shepherds-watched?done=linked')).text; assert.match(page, /Linked\. You can unlink/); assert.match(page, /main song in a family: Shepherds/); assert.match((await x.go(url)).text, /already linked as related songs, under “Shepherds”/);
+  assert.equal((await link({ answer: 'same', old: 'fix' })).to, '/songs/while-shepherds-watched?done=ren-1'); assert.match((await x.go('/songs/while-shepherds-watched?done=ren-1')).text, /Changed 1 line\./);
+});
+test('Edit this song corrects a title everywhere, or keeps the old one as another name', async () => {
+  let x = await setup(); const edit = (to, old) => x.go('/herd/links/lead', { key: 'lone-song', title: 'Lone Song', to, old });
+  assert.match((await x.go('/songs/lone-song')).text, /id="edit" open>/); assert.equal((await edit('Lonely Song', 'fix')).to, '/songs/lonely-song?done=ren-1'); assert.equal((await x.titles())[3], 'Lonely Song');
+  x = await setup(); assert.equal((await edit('Lonely Song', 'keep')).to, '/songs/lonely-song'); assert.equal((await x.titles())[3], 'Lone Song');
+  x = await setup(); assert.equal((await edit('Lone Song', 'fix')).to, '/songs/lone-song?done=ren-0'); assert.match((await x.go('/songs/lone-song?done=ren-0')).text, /Nothing needed changing/);
+});

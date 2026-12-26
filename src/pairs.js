@@ -2,7 +2,7 @@
 import { aside } from './aside.js';
 import { batched } from './batch.js';
 import { keep } from './keep.js';
-import { mainKey, openIdeas } from './links.js';
+import { knownTitle, mainKey, openIdeas } from './links.js';
 import { settledSongs, songMatcher, why } from './match.js';
 import { roudFacts } from './roud.js';
 import { songKey } from './text.js';
@@ -53,6 +53,13 @@ async function findPairs(db) {
     found.set(id(x, y), { pair: [a, b].sort((p, q) => q.times - p.times).map((e) => ({ text: e.title, count: e.times, key: e.key })), why: [], chance: 0.6 });
   }
   return withWriters(db, [...found.values()].sort((x, y) => y.chance - x.chance || y.pair[0].count - x.pair[0].count), roud);
+}
+// Any two songs someone wants to link, as a pair for the same card. `groups` are the families either is already in.
+export async function pairOf(db, a, b) {
+  const pair = await Promise.all([a, b].map(async (t) => { const key = await mainKey(db, songKey(t)); return { key, text: await knownTitle(db, key), count: (await db.prepare('SELECT count(*) n FROM sung WHERE song_key = ?').bind(key).first()).n }; }));
+  const groups = await all(db.prepare('SELECT f.name, count(*) n, (SELECT t.title FROM songs x JOIN titles t ON t.id = x.lead_id WHERE x.id = f.lead_song_id AND x.address NOT IN (?1, ?2)) main FROM song_families f JOIN song_family_members m ON m.family_id = f.id JOIN songs s ON s.id = m.song_id WHERE s.address IN (?1, ?2) GROUP BY f.id ORDER BY n DESC, f.name').bind(pair[0].key, pair[1].key)), both = groups.find((g) => g.n === 2);
+  const [m] = await withWriters(db, [{ pair, why: both ? [`They’re already linked as related songs, under “${both.name}”.`] : [] }]);
+  return { ...m, group: groups[0]?.name ?? '', groupLead: groups[0]?.main ?? '' };
 }
 // Titles that may belong with this one, for its own page.
 export const songMatches = (db, key) => aside(db, 'songMatches', [key], () => findMatches(db, key));

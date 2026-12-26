@@ -25,10 +25,10 @@ async function setup() {
   cookie = (await go('/login', await archivist(db))).headers.get('set-cookie').split(';')[0]; return x;
 }
 test('a name nobody has typed leads to the song, in search, by address and in the editor', async () => {
-  const x = await setup(); assert.match(await x.text('/songs/rolling-home'), /Other names and first lines/);
+  const x = await setup(); assert.match(await x.text('/songs/rolling-home'), /Another name people might look for/);
   assert.equal(await x.to('/herd/aka', { from: 'page', song: 'Rolling Home', name: W }), '/songs/rolling-home?done=name-added'); assert.match(await x.text('/songs/rolling-home?done=name-added'), /role="status">Added\./);
   const data = JSON.parse((await x.text('/herd/new?sing=merlins')).match(/id="data">(.*?)<\/script>/)[1]); assert.deepEqual(data.songs.find((s) => s.song === W), { song: W, credit: 'John Tams' });
-  x.out(); const page = await x.text('/songs/rolling-home'); assert.match(page, new RegExp(`Also known as “${W}”`)); assert.doesNotMatch(page, /Also sung as|Other names and first/);
+  x.out(); const page = await x.text('/songs/rolling-home'); assert.match(page, new RegExp(`Also known as “${W}”`)); assert.doesNotMatch(page, /Also sung as|Another name people/);
   assert.equal(await x.to(`/songs/${songKey(W)}`), '/songs/rolling-home'); const found = await x.text('/songs?q=wheel%20of%20fortune'); assert.match(found, new RegExp(`Rolling Home</a><span>Also known as “${W}”`)); assert.match(found, /Sung once/); assert.doesNotMatch(found, /Old Paint/);
   assert.doesNotMatch(await x.text('/songs?q=rolling'), /Also known as/);
 });

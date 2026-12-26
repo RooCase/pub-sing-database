@@ -31,7 +31,7 @@ async function setup() {
 
 // Every address under /herd has to be on one of these lists, so a new tool can't be left open by accident.
 const ARCHIVISTS = ['GET /herd/videos', 'POST /herd/videos', 'GET /herd/import', 'POST /herd/import', 'POST /herd/import/ready', 'POST /herd/drafts', 'GET /herd/import/:id{[0-9]+}', 'POST /herd/import/:id{[0-9]+}/draft', 'POST /herd/import/:id{[0-9]+}/replace', 'POST /herd/import/restore', 'POST /herd/import/:id{[0-9]+}/:what{skip|restore}',
-  'GET /herd/clean', 'GET /herd/tidy', 'POST /herd/tidy', 'POST /herd/tidy/undo/:id{[0-9]+}', 'POST /herd/tidy/pairs', 'POST /herd/match', 'GET /herd/who', 'POST /herd/who', 'GET /herd/twins', 'POST /herd/twins', 'GET /herd/namesakes', 'POST /herd/namesakes', 'GET /herd/aka', 'POST /herd/aka', 'GET /herd/links', 'POST /herd/links', 'POST /herd/links/lead', 'POST /herd/links/undo', 'POST /herd/writers/name', 'GET /herd/roud'];
+  'GET /herd/clean', 'GET /herd/tidy', 'POST /herd/tidy', 'POST /herd/tidy/undo/:id{[0-9]+}', 'POST /herd/tidy/pairs', 'POST /herd/match', 'GET /herd/who', 'POST /herd/who', 'GET /herd/twins', 'POST /herd/twins', 'GET /herd/namesakes', 'POST /herd/namesakes', 'GET /herd/aka', 'POST /herd/aka', 'GET /herd/links', 'GET /herd/link', 'POST /herd/links', 'POST /herd/links/lead', 'POST /herd/links/undo', 'POST /herd/writers/name', 'GET /herd/roud'];
 const HERDERS = ['GET /herd', 'GET /herd/new', 'GET /herd/live', 'GET /herd/edit/:id', 'POST /herd/save', 'GET /herd/preview/:id', 'POST /herd/email/:id', 'POST /herd/email/:id/again', 'POST /herd/email/:id/test', 'POST /herd/publish/:id', 'POST /herd/unpublish/:id', 'POST /herd/delete/:id', 'GET /herd/drafts',
   'GET /herd/words/:key', 'POST /herd/words/:key', 'POST /herd/roud', 'POST /herd/writers/song', 'GET /herd/download', 'GET /herd/submissions', 'POST /herd/submissions/:id{[0-9]+}', 'GET /herd/suggestions', 'POST /herd/suggestions/:id{[0-9]+}', 'GET /herd/names', 'GET /herd/singers/:name', 'POST /herd/groups', 'POST /herd/credits', 'POST /herd/names', 'GET /herd/history',
   'GET /herd/account', 'POST /herd/account', 'POST /herd/account/email'];
@@ -55,7 +55,7 @@ test('every archivist tool turns songherders and the shared passcode away, and n
 });
 test('songherders aren’t shown links or buttons they can’t use, and archivists are', async () => {
   const x = await setup(), ann = await x.person('ann'), arch = await x.person('arch', { archivist: 1 }), night = `/setlists/${x.slug}/2026-01-05`;
-  const closed = /(?:href|action)="\/herd\/(?:import|clean|tidy|twins|namesakes|aka|links|match|who|writers\/name)|href="\/herd\/roud|action="\/herd\/drafts/;
+  const closed = /(?:href|action)="\/herd\/(?:import|clean|tidy|twins|namesakes|aka|links?|match|who|writers\/name)|href="\/herd\/roud|action="\/herd\/drafts/;
   const singer = (await ann.text('/singers')).match(/href="(\/singers\/ann-s[^"]*)"/)[1];
   for (const p of ['/', '/setlists', '/songs/joe-hil', '/songs/old-paint', singer, night, `/setlists/${x.slug}/2026-02-02`, '/herd/drafts', '/herd/names', '/herd/singers/Ann%20Smith', '/herd/suggestions', '/herd/edit/1', '/herd/history', '/herd/submissions']) {
     const t = await ann.text(p); assert.match(t, /Names and groups/, p); assert.doesNotMatch(t, closed, p); assert.match(await arch.text(p), closed, p);

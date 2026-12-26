@@ -1,6 +1,6 @@
 // Same song? and Same person?: answers save in place, and more pairs load without leaving the page.
 // Without this script, the same forms and the "Show 10 more" link still work with a reload.
-import './group.js';
+import './leads.js';
 
 const list = document.getElementById('pairs'), more = document.getElementById('more-pairs');
 const cards = () => [...list.querySelectorAll('li[data-pair]')];

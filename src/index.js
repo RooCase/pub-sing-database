@@ -15,7 +15,7 @@ import { markBreaks } from './breaks.js';
 import { PER_PAGE, arrange, isPlain, readChoices, sinceDate, usualTitles } from './browse.js';
 import { ownWords, wordsFor } from './lyrics.js';
 import { keep } from './keep.js';
-import { songMatches, songPairsNow } from './pairs.js';
+import { songMatches, songPairsNow, pairOf } from './pairs.js';
 import { moveNights, namesakes } from './samename.js';
 import { addName, extraNames, openNames } from './aka.js';
 import { moveLine, splitTitle, twinBook, twinNights } from './twins.js';
@@ -536,7 +536,7 @@ app.post('/view', async (c) => {
 });
 app.use('/herd', herdersOnly);
 app.use('/herd/*', herdersOnly);
-for (const tool of ['import', 'clean', 'tidy', 'links', 'match', 'who', 'twins', 'namesakes', 'aka', 'writers/name']) { app.use(`/herd/${tool}`, archivistsOnly); app.use(`/herd/${tool}/*`, archivistsOnly); }
+for (const tool of ['import', 'clean', 'tidy', 'links', 'link', 'match', 'who', 'twins', 'namesakes', 'aka', 'writers/name']) { app.use(`/herd/${tool}`, archivistsOnly); app.use(`/herd/${tool}/*`, archivistsOnly); }
 
 // Songherder pages
 
@@ -861,7 +861,7 @@ app.get('/herd/clean', async (c) => {
 app.get('/herd/tidy', async (c) => {
   const db = c.env.DB, kind = kindOf(c.req.query('kind')), list = await entries(db, kind), recent = await recentChanges(db, kind, list), pairs = await openPairs(db, kind), page = Math.max(1, Math.min(9999, parseInt(c.req.query('page'), 10) || 1));
   if (kind === 'singer') return c.html(v.tidyPage({ kind, list, recent, pairs, page, from: c.req.query('from'), done: c.req.query('done') }));
-  return c.html(v.tidyPage({ kind, list, recent, pairs, page, show: c.req.query('show') === 'roud' ? 'roud' : '', ...(await linked(db)), from: c.req.query('from'), song: oneLine(c.req.query('song'), 200), openNames: Boolean(c.req.query('names')), done: c.req.query('done') }));
+  return c.html(v.tidyPage({ kind, list, recent, pairs, page, show: c.req.query('show') === 'roud' ? 'roud' : '', ...(await linked(db)), from: c.req.query('from'), openNames: Boolean(c.req.query('names')), done: c.req.query('done') }));
 });
 // After an answer, or for the next page: which cards are still open, more cards if wanted, and the sections that changed.
 app.post('/herd/tidy/pairs', async (c) => {
@@ -902,7 +902,7 @@ app.use('/herd/match', async (c, next) => {
 app.post('/herd/match', async (c) => {
   const db = c.env.DB, f = await c.req.parseBody(), kind = kindOf(f.kind), a = oneLine(f.a, 200), b = oneLine(f.b, 200), [x, y] = [keyOf(kind, a), keyOf(kind, b)];
   // Stay in the view the answer came from.
-  const list = `/herd/tidy?kind=${kind}${f.from === 'roud' ? '&show=roud' : ''}`;
+  const list = f.from === 'link' && kind === 'song' ? `/herd/link?a=${encodeURIComponent(a)}&b=${encodeURIComponent(b)}` : `/herd/tidy?kind=${kind}${f.from === 'roud' ? '&show=roud' : ''}`;
   if (!x || !y || x === y) return c.redirect(list, 303);
   // The card's answer, and what it went on to ask, as one of the changes below.
   if (!f.what && !f.keep && !f.tie && !f.pick && !f.fix) {
@@ -951,6 +951,7 @@ app.post('/herd/match', async (c) => {
   if (together && picked.length) { const own = picked.find((r) => songKey(r.title) === songKey(stay)); if (own || !(await roudNumbers(db)).has(await mainKey(db, songKey(stay)))) await number(stay, (own ?? picked[0]).n); }
   // The same pair may be waiting on the list of ideas.
   if (kind === 'song' && f.what !== 'writers') for (const i of await openIdeas(db)) if ([songKey(i.a), songKey(i.b)].sort().join() === [x, y].sort().join()) await db.prepare('UPDATE link_ideas SET answer = ? WHERE id = ?').bind(f.what === 'related' ? 'related' : f.what === 'different' ? 'neither' : 'same', i.id).run();
+  if (f.from === 'link' && kind === 'song') return f.what === 'writers' ? c.redirect(`${list}&done=${done}`, 303) : c.redirect(`/songs/${encodeURIComponent(await mainKey(db, songKey(stay)))}?done=${/^\d+$/.test(done) ? `ren-${done}` : done}`, 303);
   if (f.from !== 'page') return c.redirect(`${list}${done && `&done=${done}`}#${f.what === 'writers' ? `p-${x}-${y}` : 'same'}`, 303);
   if (kind === 'song') return c.redirect(`/songs/${encodeURIComponent(await mainKey(db, songKey(stay)))}#matches`, 303);
   const [p] = singerParts(stay, await nameChoices(db), 'site');
@@ -1215,7 +1216,13 @@ app.post('/herd/namesakes', async (c) => {
 });
 
 // Alternate titles and song families. These once had a page of their own.
-app.get('/herd/links', (c) => { const song = oneLine(c.req.query('song'), 200); return c.redirect(`/herd/tidy${song && `?song=${encodeURIComponent(song)}#link`}`, 302); });
+app.get('/herd/links', (c) => { const song = oneLine(c.req.query('song'), 200); return c.redirect(song ? `/herd/link?a=${encodeURIComponent(song)}` : '/herd/tidy', 302); });
+app.get('/herd/link', async (c) => {
+  const db = c.env.DB, a = oneLine(c.req.query('a'), 200), b = oneLine(c.req.query('b'), 200), done = c.req.query('done'), [x, y] = await Promise.all([a, b].map(async (t) => (songKey(t) ? knownTitle(db, await mainKey(db, songKey(t))) : '')));
+  if (x && y && x !== y) return c.html(v.linkPage({ m: await pairOf(db, x, y), families: (await linked(db)).families, said: done ? v.tidySaid(done, 'song') : '' }));
+  const said = a && !x ? `“${a}” isn’t on any setlist. Pick one from the list.` : b && !y ? `“${b}” isn’t on any setlist. Pick one from the list.` : x && y ? `“${a}” and “${b}” are already one song.` : '';
+  return c.html(v.linkPage({ a, b, said, list: await entries(db, 'song') }));
+});
 app.post('/herd/links', async (c) => {
   const db = c.env.DB, f = await c.req.parseBody(), a = oneLine(f.a, 200), b = oneLine(f.b, 200), family = oneLine(f.family, 100);
   const back = (done) => c.redirect(`/herd/tidy?kind=song&done=${done}${f.from === 'names' ? '&names=1#linked' : ''}`, 303);
@@ -1234,6 +1241,10 @@ app.post('/herd/links/lead', async (c) => {
   const db = c.env.DB, f = await c.req.parseBody(), key = String(f.key ?? ''), title = oneLine(f.title, 200);
   // From a song's own page: any title can lead.
   if (f.to !== undefined) {
+    if (f.old === 'fix' && songKey(oneLine(f.to, 200))) {
+      const to = oneLine(f.to, 200), n = await rename(db, 'song', title, to); if (n) await audit(c, `Changed the song “${title}” to “${to}” everywhere (${n} ${n === 1 ? 'line' : 'lines'})`);
+      return c.redirect(`/songs/${encodeURIComponent(await mainKey(db, songKey(n ? to : title)))}?done=ren-${n}`, 303);
+    }
     const to = oneLine(f.to, 200), done = await leadWith(db, key, to);
     if (done) await audit(c, `Made “${to}” the lead title for “${title}”`);
     return c.redirect(`/songs/${encodeURIComponent(await mainKey(db, key))}${done ? '' : '?done=notlead'}`, 303);

@@ -55,7 +55,7 @@ test('one list holds close spellings and noticed pairs, each once, and settles t
   assert.match((await pair('Adieu Adieu', 'Flash Lad', { what: 'names' })).to, /done=linked/); assert.equal(await mainKey(db, 'flash-lad'), 'adieu-adieu'); assert.match((await pair('Two Sisters', 'Two Sister', { what: 'different' })).to, /done=apart/);
   const last = await page(); assert.match(last, /None waiting/); assert.match(last, /Already linked.*Songs with more than one name.*Flash Lad.*Sisters <span>2 related songs/);
   assert.match((await go('/herd/links/undo', { key: 'flash-lad', title: 'Flash Lad' })).to, /tidy\?kind=song&done=unlinked/); assert.equal(await mainKey(db, 'flash-lad'), 'flash-lad');
-  assert.equal((await go('/herd/links')).to, '/herd/tidy'); assert.equal((await go('/herd/links?song=Lone%20Song')).to, '/herd/tidy?song=Lone%20Song#link'); assert.match((await go('/herd/tidy?song=Lone%20Song')).text, /id="link" open >.*name="a" list="known"[^>]*value="Lone Song"/);
+  assert.equal((await go('/herd/links')).to, '/herd/tidy'); assert.equal((await go('/herd/links?song=Lone%20Song')).to, '/herd/link?a=Lone%20Song'); assert.match((await go('/herd/link?a=Lone%20Song')).text, /name="a" list="known"[^>]*value="Lone Song"/);
   assert.match((await go('/herd/links', { a: 'Lone Song', b: 'Nope', kind: 'same' })).to, /tidy\?kind=song&done=unknown/); assert.doesNotMatch((await go('/herd/tidy?kind=singer')).text, /Link two songs|Already linked/);
 });
 
@@ -112,7 +112,7 @@ test('a title that no setlist uses can lead, and the others stay as names for it
 });
 test('one song on its own can take a better lead title, and mistakes are turned away', async () => {
   const x = setup(), { db, text } = x, go = await herder(x);
-  assert.match((await go('/songs/lone-song')).text, /Change the lead title/); assert.doesNotMatch(await text('/songs/lone-song'), /Change the lead title/);
+  assert.match((await go('/songs/lone-song')).text, /What should the title be\?/); assert.doesNotMatch(await text('/songs/lone-song'), /What should the title be\?/);
   assert.equal((await go('/herd/links/lead', { key: 'lone-song', title: 'Lone Song', to: 'Lonely Song' })).to, '/songs/lonely-song'); assert.match(await text('/songs/lonely-song'), /<h1>Lonely Song<\/h1>.*Also sung as “Lone Song”/);
   assert.match((await go('/herd/links/lead', { key: 'lonely-song', title: 'Lonely Song', to: 'Lonely Song' })).to, /done=notlead/); assert.equal(await leadWith(db, 'Nobody Sang This', 'New'), false);
   addLine(db, 3, 5, 'Ann Smith', 'X'); addLine(db, 3, 6, 'Ann Smith', 'X (A)'); await db.prepare("UPDATE songs SET twin_writer = 'A', twin_of = (SELECT id FROM songs WHERE address = 'x') WHERE address = 'x-a'").run(); assert.equal(await leadWith(db, 'Lone Song', 'X'), false);
@@ -134,5 +134,5 @@ test('recent changes link to where the song is now, even after a later rename', 
   const db = openDatabase(path), H = 'https://x.test', env = { DB: db, HERDER_PASSCODE: 'pass', SESSION_SECRET: 'secret-secret-secret' }; await rename(db, 'song', 'Raw Hide', 'Rawhyde'); await rename(db, 'song', 'Rawhyde', 'Rawhide'); await rename(db, 'singer', 'Jon Hill', 'John Hill');
   const cookie = (await app.request(`${H}/login`, { method: 'POST', headers: { origin: H }, body: new URLSearchParams(await archivist(db)) }, env)).headers.get('set-cookie').split(';')[0], text = async (p) => (await app.request(H + p, { headers: { cookie } }, env)).text();
   const songs = await text('/herd/tidy'); assert.match(songs, /Rawhyde is now <a href="\/songs\/rawhide">Rawhide<\/a>/); assert.match(songs, /Raw Hide is now <a href="\/songs\/rawhide">Rawhyde<\/a>/); assert.match(await text('/herd/tidy?kind=singer'), /Jon Hill is now <a href="\/herd\/singers\/John%20Hill">John Hill<\/a>/);
-  for (const id of ['rename', 'link', 'recent']) assert.match(songs, new RegExp(`<details class="part" id="${id}"`)); assert.match(songs, /<section id="same">.*id="rename"/s); assert.match(await text('/herd/tidy?from=Rawhide'), /id="rename" open >/);
+  for (const id of ['rename', 'recent']) assert.match(songs, new RegExp(`<details class="part" id="${id}"`)); assert.match(songs, /<section id="same">.*id="rename"/s); assert.match(await text('/herd/tidy?from=Rawhide'), /id="rename" open >/);
 });
