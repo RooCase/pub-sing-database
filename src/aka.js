@@ -2,7 +2,7 @@
 import { byTitle } from '../public/setlist-text.js';
 import { knownTitle, mainKey, otherNames } from './links.js';
 import { ensureTitle, linesUsing, mergeSongs, songByKey, songFor } from './store.js';
-import { songKey } from './text.js';
+import { chicagoToday, songKey } from './text.js';
 
 const all = async (stmt) => (await stmt.all()).results;
 const onLists = (q, song) => q.all('SELECT id FROM titles WHERE song_id = ?', song.id).some((t) => linesUsing(q, t.id));
@@ -21,12 +21,15 @@ export async function addName(db, song, name) {
 }
 // Names no setlist uses, for one song or for all of them.
 export const extraNames = async (db, main = null) => (await otherNames(db)).filter((n) => !n.times && (!main || n.main_key === main)).sort((a, b) => byTitle(a.title, b.title));
-export async function openNames(db) {
-  const out = [];
+// Songs hardly anyone sings aren't worth asking about: 3 times or fewer, or up to 5 with none in the last 5 years. They come back if they're sung more.
+export const rare = ({ n, last }, today) => n <= 3 || (n <= 5 && last < `${Number(today.slice(0, 4)) - 5}${today.slice(4)}`);
+export async function openNames(db, today = chicagoToday()) {
+  const out = []; let left = 0;
+  const sung = new Map((await all(db.prepare("SELECT s.address, count(*) n, max(l.date) last FROM performances p JOIN titles t ON t.id = p.title_id JOIN songs s ON s.id = t.song_id JOIN setlists l ON l.id = p.setlist_id WHERE l.status = 'published' GROUP BY s.id"))).map((r) => [r.address, r]));
   for (const x of await all(db.prepare('SELECT * FROM name_ideas WHERE answer IS NULL ORDER BY song, id'))) {
     const key = await mainKey(db, songKey(x.song)), title = await knownTitle(db, key);
     // Skips any that have been settled some other way since.
-    if (title && !(await db.read((q) => { const s = songByKey(q, songKey(x.name)); return s && (s.address !== songKey(x.name) || onLists(q, s) || q.get('SELECT 1 FROM titles WHERE song_id = ? AND key <> ?', s.id, s.address)); }))) out.push({ ...x, key, title });
+    if (title && !(await db.read((q) => { const s = songByKey(q, songKey(x.name)); return s && (s.address !== songKey(x.name) || onLists(q, s) || q.get('SELECT 1 FROM titles WHERE song_id = ? AND key <> ?', s.id, s.address)); }))) { if (rare(sung.get(key) ?? { n: 0, last: '' }, today)) left++; else out.push({ ...x, key, title }); }
   }
-  return out.sort((a, b) => byTitle(a.title, b.title));
+  return Object.assign(out.sort((a, b) => byTitle(a.title, b.title)), { left });
 }

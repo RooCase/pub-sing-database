@@ -6,9 +6,10 @@ import { mkdtempSync, readdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { DatabaseSync } from 'node:sqlite';
 import app from '../src/index.js';
-import { addName } from '../src/aka.js';
+import { addName, openNames, rare } from '../src/aka.js';
 import { leadWith, mainKey } from '../src/links.js';
 import { openDatabase } from '../src/sqlite-d1.js';
+import { addLine as storeLine } from '../src/store.js';
 import { songKey } from '../src/text.js';
 import { archivist } from './as-archivist.js';
 
@@ -39,9 +40,16 @@ test('names already in use are turned away, and any can be removed or made the l
   // A name on a setlist isn't one of these, so it can't be removed here.
   await x.go('/herd/aka', { remove: 'rolling-home' }); assert.equal(await mainKey(db, 'rolling-home'), songKey(W));
 });
+const often = (db, song, n) => db.tx((q) => { for (let i = 0; i < n; i++) storeLine(q, 1, 10 + i, { singer: 'Ann Smith', song }); });
 test('suggested names wait until they are checked', async () => {
-  const x = await setup(), { db } = x; for (const [s, n] of [['The Fox', 'Fox Went Out'], ['Old Paint', 'Ride Around Little Dogies'], ['Rolling Home', 'Old Paint'], ['Gone', 'Nothing']]) await db.prepare("INSERT INTO name_ideas (song, name, why) VALUES (?, ?, 'First line.')").bind(s, n).run();
+  const x = await setup(), { db } = x; for (const s of ['The Fox', 'Old Paint', 'Rolling Home']) often(db, s, 6); for (const [s, n] of [['The Fox', 'Fox Went Out'], ['Old Paint', 'Ride Around Little Dogies'], ['Rolling Home', 'Old Paint'], ['Gone', 'Nothing']]) await db.prepare("INSERT INTO name_ideas (song, name, why) VALUES (?, ?, 'First line.')").bind(s, n).run();
   const page = await x.text('/herd/aka'); assert.match(page, /To check \(2\)/); assert.match(page, /“Fox Went Out”.{0,80}For <a href="\/songs\/fox">The Fox/); x.db && assert.doesNotMatch(await x.text('/songs/fox'), /Also known as/);
   assert.equal(await x.to('/herd/aka', { what: 'yes' }), '/herd/aka?done=none'); assert.equal(await x.to('/herd/aka', { what: 'yes', s: '1' }), '/herd/aka?done=added1'); assert.equal(await x.to('/herd/aka', { what: 'no', s: '2' }), '/herd/aka?done=hid1');
   assert.match(await x.text('/songs/fox'), /Also known as “Fox Went Out”/); assert.doesNotMatch(await x.text('/songs/old-paint'), /Also known as/); assert.match(await x.text('/herd/aka'), /None waiting/);
+});
+test('names for songs that are hardly sung are left out, until they are sung more', async () => {
+  const day = '2026-12-26', at = (n, last) => rare({ n, last }, day);
+  assert.deepEqual([at(3, '2026-12-01'), at(4, '2026-12-01'), at(5, '2021-12-26'), at(5, '2021-12-25'), at(6, '2012-01-01')], [true, false, false, true, false]);
+  const { db, text } = await setup(); await db.prepare("INSERT INTO name_ideas (song, name, why) VALUES ('The Fox', 'Fox Went Out', '')").run(); assert.match(await text('/herd/aka'), /To check \(0\).*Leaves out 1 name for songs sung 3 times or fewer/);
+  often(db, 'The Fox', 4); assert.equal((await openNames(db, '2025-01-06')).length, 1); assert.equal((await openNames(db, '2025-01-07')).left, 1);
 });
