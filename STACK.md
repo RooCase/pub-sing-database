@@ -81,6 +81,5 @@ The database is backed up at 2:30 every morning, and each copy is checked. Copie
 
 - **It all depends on one Pi and one home connection.** If either goes down, so does the site. The backups would let it be set up elsewhere.
 - **It's kept out of search engines** until launch.
-- **The code isn't in version control yet.** The off-site backup includes it, but a Git repository would show what changed and when.
 
 `README.md` has the commands for running it, and `WORKLOG.md` has every decision made so far.
