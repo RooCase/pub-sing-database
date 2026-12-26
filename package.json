@@ -1,0 +1,23 @@
+{
+  "name": "pubsings-setlists",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "sqlite3 data/pubsings.db '.backup data/dev.db' && PUBLIC_ORIGIN=http://127.0.0.1:8787 DB_PATH=data/dev.db PORT=8787 HERDER_PASSCODE=dev-pass SESSION_SECRET=dev-secret-dev-secret node src/server.js",
+    "start": "node --env-file=.env src/server.js",
+    "migrate": "node scripts/migrate.js",
+    "backup": "node scripts/backup.js",
+    "restore": "node scripts/restore.js",
+    "invite": "node --env-file=.env scripts/invite.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.1.13",
+    "hono": "^5.0.5",
+    "pdfjs-dist": "^6.5.438"
+  },
+  "devDependencies": {
+    "@fontsource/libre-baskerville": "^5.3.1",
+    "wrangler": "^4.177.0"
+  }
+}

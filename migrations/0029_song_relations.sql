@@ -1,0 +1,2 @@
+-- How two related songs are related: a parody, a shared tune, an answer or the same story. `first` is the one that came first, if known.
+CREATE TABLE song_relations (a INTEGER NOT NULL REFERENCES songs(id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED, b INTEGER NOT NULL REFERENCES songs(id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED, kind TEXT NOT NULL, first INTEGER REFERENCES songs(id) ON DELETE SET NULL DEFERRABLE INITIALLY DEFERRED, PRIMARY KEY (a, b), CHECK (a < b)) WITHOUT ROWID;

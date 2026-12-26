@@ -1,0 +1,12 @@
+name = "pubsings-setlists"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[assets]
+directory = "./public"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "pubsings"
+# Placeholder: local development only. `wrangler d1 create` gives the real id at launch.
+database_id = "00000000-0000-0000-0000-000000000000"

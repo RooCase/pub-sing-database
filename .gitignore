@@ -1,0 +1,29 @@
+# Installed packages and local leftovers
+node_modules/
+.wrangler/
+
+# Passwords and keys. Never commit these.
+.env*
+.dev.vars*
+tunnel.env
+
+# The database, backups, old Facebook posts, lyrics and the hand-kept records. These name real people, and the nightly backups cover them.
+/data/
+/backups/
+*.db
+*.db-*
+*.backup
+
+# Working notes and lists. They name real people, so they stay on the Pi.
+/WORKLOG.md
+/ID-PLAN.md
+/*-list.md
+/*-to-check.md
+/missing-nights.md
+/muse-instructions.md
+
+# One-time scripts full of real setlists, and the reader for the old hand-kept records.
+/scripts/done/
+/scripts/merlins-2026-12-21.js
+/scripts/record.js
+/test/record.test.js
