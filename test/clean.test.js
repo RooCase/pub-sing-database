@@ -8,6 +8,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { tmpdir } from 'node:os';
 import { openDatabase } from '../src/sqlite-d1.js';
 import { leaveFamily, linked, mainKey } from '../src/links.js';
+import { undo } from '../src/tidy.js';
 import app from '../src/index.js';
 
 const H = 'https://x.test', A = 'While Shepherds Watched', B = 'While Shepherds Washed';
@@ -19,7 +20,7 @@ async function setup() {
   const go = async (p, body, json) => { const r = await app.request(H + p, { method: body ? 'POST' : 'GET', headers: { cookie, origin: H, 'cf-connecting-ip': '1.1.1.1', ...(json ? { accept: 'application/json' } : {}) }, ...(body && { body: new URLSearchParams(body) }) }, env); return { r, to: r.headers.get('location'), text: (await r.text()).replace(/\s+/g, ' ') }; };
   cookie = (await go('/login', await archivist(db))).r.headers.get('set-cookie').split(';')[0];
   const q = async (s) => (await db.prepare(s).all()).results, say = (more, json) => go('/herd/match', { kind: 'song', a: A, b: B, from: 'list', title: 'a', old: 'keep', first: 'none', wa: '', wasa: '', wb: '', wasb: '', ...more }, json);
-  return { db, go, q, say, titles: async () => (await q('SELECT song FROM sung ORDER BY id')).map((r) => r.song) };
+  return { db, env, cookie: () => cookie, go, q, say, titles: async () => (await q('SELECT song FROM sung ORDER BY id')).map((r) => r.song) };
 }
 test('Clean up lists each job with how many are waiting', async () => {
   const { go, db } = await setup(), page = (await go('/herd/clean')).text;
@@ -54,4 +55,20 @@ test('Same person corrects the name, and Different people keeps both', async () 
   await say({ answer: 'same', title: 'b' }); assert.deepEqual(await who(), ['Ann Smyth', 'Bo Lee']);
   x = await setup(); await say({ answer: 'same', title: 'other', other: 'Anne Smith' }); assert.deepEqual(await who(), ['Anne Smith', 'Bo Lee']);
   x = await setup(); await say({ what: 'different' }); assert.deepEqual(await who(), ['Ann Smith', 'Ann Smyth', 'Bo Lee']); assert.match((await x.go('/herd/tidy?kind=singer')).text, /None waiting/);
+});
+
+test('a corrected title or name is corrected again when it is typed into a setlist', async () => {
+  const x = await setup(); await x.say({ answer: 'same', old: 'fix' }); await x.go('/herd/match', { kind: 'singer', a: 'Ann Smith', b: 'Ann Smyth', from: 'list', answer: 'same', title: 'a' });
+  const send = async (more, rows) => { const r = await app.request(`${H}/herd/save`, { method: 'POST', headers: { cookie: x.cookie(), origin: H, 'content-type': 'application/json' }, body: JSON.stringify({ singId: 1, title: 'C', intro: '', ...more, rows }) }, x.env); return r.json(); };
+  const one = await send({ date: '2022-01-03' }, [{ singer: '', song: '' }, { singer: 'Bo Lee and Ann Smyth', song: 'While shepherds washed' }]);
+  assert.deepEqual(one.fixed, [{ at: 1, field: 'song', was: 'While shepherds washed', now: A }, { at: 1, field: 'singer', was: 'Ann Smyth', now: 'Ann Smith' }]);
+  assert.deepEqual((await x.q(`SELECT song, singer FROM sung WHERE setlist_id = ${one.id}`)).map((r) => ({ ...r })), [{ song: A, singer: 'Bo Lee and Ann Smith' }]); assert.equal((await x.q("SELECT count(*) n FROM titles WHERE title LIKE '%Washed'"))[0].n, 0);
+  // They can insist. It's then a title on that list like any other, and saving again leaves it alone.
+  const two = await send({ id: one.id, version: one.version, date: '2022-01-03' }, [{ singer: 'Bo Lee', song: B, as_typed: B }]); assert.equal(two.fixed, undefined);
+  const three = await send({ id: one.id, version: two.version, date: '2022-01-03' }, [{ singer: 'Bo Lee', song: B }]); assert.equal(three.fixed, undefined); assert.equal((await x.q(`SELECT song FROM sung WHERE setlist_id = ${one.id}`))[0].song, B);
+});
+test('another name for a song, or an undone correction, is left as typed', async () => {
+  const typed = async (x) => { const r = await app.request(`${H}/herd/save`, { method: 'POST', headers: { cookie: x.cookie(), origin: H, 'content-type': 'application/json' }, body: JSON.stringify({ singId: 1, title: 'C', intro: '', date: '2022-01-03', rows: [{ singer: 'Bo Lee', song: B }] }) }, x.env); return (await r.json()).fixed; };
+  let x = await setup(); await x.say({ answer: 'same', old: 'keep' }); assert.equal(await typed(x), undefined);
+  x = await setup(); await x.say({ answer: 'same', old: 'fix' }); await undo(x.db, 1); assert.equal(await typed(x), undefined);
 });

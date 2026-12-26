@@ -6,6 +6,7 @@ import { keep } from './keep.js';
 
 const all = async (stmt) => (await stmt.all()).results;
 // The index turns away automated visitors, so nothing here fetches it. This is only for people to click.
+export const ROUD_SEARCH = 'https://archives.vwml.org/search/roud';
 export const roudUrl = (n) => `https://archives.vwml.org/search/all:combined/0_50/all/score_desc/extended-roudNo_s:${n}`;
 // "490", "Roud 490" or "roud #490". Null when it isn't a number.
 export const readRoud = (text) => { const n = Number(String(text ?? '').trim().match(/^(?:roud\s*)?#?\s*(\d{1,6})$/i)?.[1]); return n > 0 ? n : null; };

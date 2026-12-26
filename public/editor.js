@@ -119,7 +119,7 @@ const collect = () => ({
   rows: [...$('rows').children].filter((li) => !li.matches('.pause')).map((li) => ({
     after_break: li.previousElementSibling?.matches('.pause') ? 1 : 0,
     singer: joinSingers([...li.querySelectorAll('[name=singer]')].map((i) => i.value.trim()).filter(Boolean)),
-    ...Object.fromEntries(['song', 'credit', 'comment'].map((n) => [n, li.querySelector(`[name=${n}]`).value])),
+    ...Object.fromEntries(['song', 'credit', 'comment'].map((n) => [n, li.querySelector(`[name=${n}]`).value])), ...(li.dataset.typed && { as_typed: li.dataset.typed }),
   })),
 });
 function fill(d) {
@@ -142,18 +142,37 @@ function notice(text, link) {
   $('notice').scrollIntoView({ block: 'nearest' });
 }
 
+// Puts one title or name in place of another on a song's row. The title box also rechecks which song it is.
+function swap(li, field, was, now) {
+  const box = [...li.querySelectorAll(`[name=${field}]`)].find((i) => i.value.trim() === was);
+  if (box) { box.value = now; box.dispatchEvent(new Event('input')); }
+  return box;
+}
+// Mistakes that were corrected before get corrected again when they're saved. Say so, and let them keep what they typed.
+function showFixed(fixed, lis) {
+  const box = document.createElement('div');
+  for (const { at, field, was, now } of fixed) {
+    if (!lis[at]?.isConnected || !swap(lis[at], field, was, now)) continue;
+    const p = document.createElement('p'), b = document.createElement('button');
+    b.type = 'button'; b.textContent = `Keep “${was}”`;
+    b.addEventListener('click', () => { p.remove(); lis[at].dataset.typed = was; if (swap(lis[at], field, now, was)) { changed(); save(); } });
+    p.append(`Changed “${was}” to “${now}”, because it was corrected before. `, b); box.append(p);
+  }
+  if (box.childElementCount) { $('notice').replaceChildren(box); $('notice').scrollIntoView({ block: 'nearest' }); }
+}
+
 let saving = false;
 async function save() {
   if (saving || !$('editor').reportValidity()) return false;
   saving = true;
   $('state').textContent = 'Saving…';
-  const before = JSON.stringify(collect());
+  const before = JSON.stringify(collect()), lis = [...$('rows').children].filter((li) => !li.matches('.pause'));
   try {
     const res = await fetch('/herd/save', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id: setlist.id, version: setlist.version, ...JSON.parse(before) }),
     });
-    const out = await res.json();
+    const { fixed = [], ...out } = await res.json();
     if (!res.ok) {
       $('state').textContent = 'Not saved';
       notice(out.error, out.existing && { href: `/herd/edit/${out.existing}`, text: 'Open that setlist', newTab: true });
@@ -163,10 +182,13 @@ async function save() {
     if (!setlist.id) { history.replaceState(null, '', `/herd/edit/${out.id}`); backupKey = `setlist-${out.id}`; }
     Object.assign(setlist, out);
     $('notice').replaceChildren();
-    if (JSON.stringify(collect()) !== before) { changed(); return false; }
+    const same = JSON.stringify(collect()) === before;
+    showFixed(fixed, lis);
+    if (!same) { changed(); return false; }
     dirty = false;
     $('state').textContent = 'Saved';
-    return true;
+    // Stay here when something was corrected, so they see it.
+    return !fixed.length;
   } catch {
     $('state').textContent = 'Not saved';
     notice('Couldn’t reach the server. Your changes are kept on this device, so you can try again when you have signal.');

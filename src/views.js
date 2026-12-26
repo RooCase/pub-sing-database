@@ -5,7 +5,7 @@ import { CHOICES } from './names.js';
 import { dateFormat, longDate, paragraphs, place, findWords, lookups, songKey, shownCredit } from './text.js';
 import { wordsFor } from './lyrics.js';
 import { SORTS, TIMES, YEARS, browseUrl, isPlain } from './browse.js';
-import { roudUrl } from './roud.js';
+import { roudUrl, ROUD_SEARCH } from './roud.js';
 import { tidyTitle, videoUrl } from './videos.js';
 import { FIELDS } from './suggest.js';
 import { songStats, singerStats } from './stats.js';
@@ -122,7 +122,10 @@ ${songs.length ? html`<ul class="entries">${songs.map((s) => html`<li><a href="/
     : html`<p>No songs match those choices.${clearLink('songs', o)}</p>`}
 ${pages > 1 ? pageNav(o, page, pages) : ''}`, { script: '/group.js' });
 
-const lookLinks = (t) => lookups(t).map(([site, url], i) => html`${i ? ' or ' : 'on '}<a href="${url}" target="_blank" rel="noopener noreferrer" aria-label="${t} on ${site}">${site}</a>`);
+// Places to check a title, in a new tab. A number we know or suspect goes straight to it. There's no known link for searching Roud by title, so otherwise its search page opens.
+const away = (url, text, label) => html`<a href="${url}" target="_blank" rel="noopener noreferrer" aria-label="${label}">${text}</a>`;
+const quickLinks = (e) => html`<p class="look">${lookups(e.text).map(([site, url]) => away(url, site, `${e.text} on ${site}`))}${e.roud.number ? away(roudUrl(e.roud.number), `Roud ${e.roud.number}`, `Roud ${e.roud.number}, ${e.text}`)
+  : e.roud.numbers.length ? e.roud.numbers.slice(0, 3).map((x) => away(roudUrl(x.number), `Roud ${x.number}?`, `Roud ${x.number}, possibly ${e.text}`)) : away(ROUD_SEARCH, 'Search Roud', `Roud’s search page, to look for ${e.text}`)}</p>`;
 // Two titles or names that may belong together. The card asks one question, and then only what that answer needs.
 const pairId = ({ pair: [a, b] }) => [a.key, b.key].sort().join('|');
 const matchHidden = ({ pair: [a, b], family = '' }, kind, from) => html`<input type="hidden" name="kind" value="${kind}"><input type="hidden" name="a" value="${a.text}"><input type="hidden" name="b" value="${b.text}"><input type="hidden" name="from" value="${from}">${family ? html`<input type="hidden" name="family" value="${family}">` : ''}`;
@@ -145,20 +148,20 @@ export const HOW = [['parody', 'One is a parody of the other'], ['tune', 'Same t
 const pairForm = (m, kind, from, body) => html`<form method="post" action="/herd/match" class="pairing">${matchHidden(m, kind, from)}<button hidden tabindex="-1">Save</button>${body}${from === 'page' ? '' : html`<button type="button" class="link skip" hidden>Skip for now</button>`}</form>`;
 const songCard = (m, from) => {
   const [a, b] = m.pair, id = `${a.key}-${b.key}`, listed = [...new Set([...m.spellings, ...m.leads])].filter((t) => t !== a.text && t !== b.text).slice(0, 8);
-  const about = (e) => html`<div><h3><a href="/songs/${encodeURIComponent(e.key)}">${e.text}</a></h3><p>${e.count ? `Sung ${times(e.count)}` : ''}${/^trad(itional|\.)?$/i.test(e.by) ? html`<br>Traditional` : e.by ? html`<br>Written by ${e.by}` : ''}${e.roud.number ? html`<br>${roudLink(e.roud.number)}` : ''}</p></div>`;
-  const wrote = (e, k) => html`<div class="look"><span>“${e.text}” ${lookLinks(e.text)}</span><label for="w${k}-${id}">Written by</label><input id="w${k}-${id}" name="w${k}" value="${e.by}" maxlength="300" autocomplete="off" aria-label="Who wrote ${e.text}?"><input type="hidden" name="was${k}" value="${e.by}"></div>`;
+  const about = (e) => html`<div><h3><a href="/songs/${encodeURIComponent(e.key)}">${e.text}</a></h3><p>${e.count ? `Sung ${times(e.count)}` : ''}${/^trad(itional|\.)?$/i.test(e.by) ? html`<br>Traditional` : e.by ? html`<br>Written by ${e.by}` : ''}</p>${quickLinks(e)}</div>`;
+  const wrote = (e, k) => html`<div><label for="w${k}-${id}">Who wrote “${e.text}”?</label><input id="w${k}-${id}" name="w${k}" value="${e.by}" maxlength="300" autocomplete="off"><input type="hidden" name="was${k}" value="${e.by}"></div>`;
   return html`<li id="p-${id}" data-pair="${pairId(m)}"><div class="two about">${about(a)}${about(b)}</div>${reasons([...(m.sure ? ['Probably the same.'] : []), ...(m.why ?? [])])}
 ${pairForm(m, 'song', from, html`${roudAsk(m)}
 <fieldset class="tiles"><legend>Are these the same song?</legend>${tile('same', 'Same song', 'The words are much the same, even if the title isn’t.')}${tile('related', 'Related songs', 'A parody, a shared tune or an answer song. Each keeps its own page.')}${apartTile('Different songs', 'They only look alike. This saves right away.')}</fieldset>
 <div class="step one"><fieldset><legend>Which title should lead?</legend>${option('title', 'a', a.text, true)}${option('title', 'b', b.text)}${listed.length ? html`<details><summary>Titles from the Roud index</summary>${listed.map((t) => option('title', `=${t}`, t))}</details>` : ''}${otherOne('The right title')}</fieldset>
-<fieldset><legend>What about past setlists?</legend>${option('old', 'keep', 'Leave them as written. Any other title stays as another name.', !m.slip)}${option('old', 'fix', 'Correct them. Any other title here is a mistake.', m.slip)}</fieldset><button class="primary">Save as one song</button></div>
+<fieldset><legend>What about the other title?</legend>${option('old', 'keep', 'It’s another name for the song. Leave it where it’s used.', !m.slip)}${option('old', 'fix', 'It’s a mistake. Correct it on every setlist, and whenever it’s typed again.', m.slip)}</fieldset><button class="primary">Save as one song</button></div>
 <div class="step related"><fieldset><legend>How are they related?</legend>${HOW.map(([k, text]) => option('how', k, text))}</fieldset>
 <fieldset><legend>Which came first?</legend>${option('first', 'a', a.text)}${option('first', 'b', b.text)}${option('first', 'none', 'Not sure', true)}</fieldset><button class="primary">Save as related</button></div>
-<details class="more"><summary>Look them up, or add a writer</summary><div class="two">${wrote(a, 'a')}${wrote(b, 'b')}</div><p class="help">If the words and tune differ, write “words: Rudyard Kipling; tune: Peter Bellamy”, or “tune: trad.”</p><button name="what" value="writers">Save writers</button></details>`)}</li>`;
+<details class="more"><summary>Add or correct a writer</summary><div class="two">${wrote(a, 'a')}${wrote(b, 'b')}</div><p class="help">If the words and tune differ, write “words: Rudyard Kipling; tune: Peter Bellamy”, or “tune: trad.”</p><button name="what" value="writers">Save writers</button></details>`)}</li>`;
 };
 const singerCard = (m, from) => { const [a, b] = m.pair, about = (e) => html`<div><h3>${e.text}</h3><p>${plural(e.count, 'line')}</p></div>`; return html`<li data-pair="${pairId(m)}"><div class="two about">${about(a)}${about(b)}</div>${reasons(m.why ?? [])}
 ${pairForm(m, 'singer', from, html`<fieldset class="tiles"><legend>Are these the same person?</legend>${tile('same', 'Same person', 'One of the names is misspelled or cut short.')}${apartTile('Different people', 'This saves right away.')}</fieldset>
-<div class="step one"><fieldset><legend>Which name is right?</legend>${option('title', 'a', a.text, true)}${option('title', 'b', b.text)}${otherOne('The right name')}</fieldset><p class="help">It’s used on every setlist, and in later imports.</p><button class="primary">Save as one person</button></div>`)}</li>`; };
+<div class="step one"><fieldset><legend>Which name is right?</legend>${option('title', 'a', a.text, true)}${option('title', 'b', b.text)}${otherOne('The right name')}</fieldset><p class="help">It’s used on every setlist. A full name that’s wrong is also corrected if it’s typed again.</p><button class="primary">Save as one person</button></div>`)}</li>`; };
 const matchCard = (m, kind, from) => (kind === 'song' ? songCard(m, from) : singerCard(m, from));
 const songMatchList = (matches) => (matches?.length ? html`<details class="group" id="matches"><summary>Possible matches <span>${matches.length}, only archivists see this</span></summary><ul class="entries">${matches.map((m) => matchCard(m, 'song', 'page'))}</ul></details>` : '');
 const singerMatchList = (name, m) => {

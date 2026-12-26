@@ -52,7 +52,7 @@ export function lookups(song) {
   const bare = plain.replace(/\s*[([{][^)\]}]*[)\]}]?/g, ' ').split(/\s*\/\s*/).find((x) => x.trim()) ?? '';
   const title = (bare.replace(/\s+/g, ' ').replace(/^[\s.,;:!?*-]+|[\s.,;:!?*-]+$/g, '') || plain.trim());
   return [
-    ['Mainly Norfolk', `https://mainlynorfolk.info/folk/songs/search.php?${new URLSearchParams({ song: title })}`],
     ['Mudcat', `https://mudcat.org/@NewSSResults.cfm?${new URLSearchParams({ query: title, DTSearch: '1', ForumSearch: '1' })}`],
+    ['Mainly Norfolk', `https://mainlynorfolk.info/folk/songs/search.php?${new URLSearchParams({ song: title })}`],
   ];
 }

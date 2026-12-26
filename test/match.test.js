@@ -98,7 +98,7 @@ test('when neither spelling is right, a corrected one replaces both', async () =
 
 test('song matches link both spellings to both sites, and only to songherders', async () => {
   const { get, signIn } = setup([['2022-01-15', [['Ann Smith', 'Glendy Burk'], ['Ann Smith', 'The Glendy Burke']]]]); assert.doesNotMatch((await get('/songs/glendy-burk')).text, /class="look"/); await signIn();
-  for (const p of ['/herd/tidy', '/songs/glendy-burk']) { const box = [...(await get(p)).text.matchAll(/<div class="look">.*?<\/div>/g)].map((m) => m[0]).join(''); assert.equal(box.match(/target="_blank" rel="noopener noreferrer"/g).length, 4); assert.match(box, /Burke on Mudcat/); assert.match(box, /Burk on Mainly Norfolk/); }
+  for (const p of ['/herd/tidy', '/songs/glendy-burk']) { const box = [...(await get(p)).text.matchAll(/<p class="look">.*?<\/p>/g)].map((m) => m[0]).join(''); assert.equal(box.match(/target="_blank" rel="noopener noreferrer"/g).length, 6); assert.match(box, /href="https:\/\/archives\.vwml\.org\/search\/roud"[^>]*>Search Roud/); assert.match(box, /Burke on Mudcat/); assert.match(box, /Burk on Mainly Norfolk/); }
   assert.doesNotMatch((await get('/herd/tidy?kind=singer')).text, /class="look"/);
 });
 

@@ -10,7 +10,7 @@ import { lastNthMonday } from '../public/setlist-text.js';
 import { addressKey, limiter } from './throttle.js';
 import { accountMail, mailOn, signupsOn, sendContact, contactPeople, addContact, removeContact, sendAgain, sendTest, looksLikeEmail, requestSignup, findSignup, confirmSignup, unsubscribe, setlistEmail, queueMailing, mailingStatus, deliverQueue } from './mail.js';
 import { splitPage, readPost, assess, fingerprint, nearMiss, knownSingers, overlap } from './import.js';
-import { alike, apart, changesMade, entries, groupList, singerPairsNow, rename, undo, fixer, singerBook, keyOf } from './tidy.js';
+import { alike, apart, changesMade, entries, groupList, singerPairsNow, rename, undo, corrections, fixer, singerBook, keyOf } from './tidy.js';
 import { markBreaks } from './breaks.js';
 import { PER_PAGE, arrange, isPlain, readChoices, sinceDate, usualTitles } from './browse.js';
 import { ownWords, wordsFor } from './lyrics.js';
@@ -603,7 +603,7 @@ app.post('/herd/save', async (c) => {
   const day = new Date(`${date}T00:00:00Z`);
   if (!/^\d{4}-\d\d-\d\d$/.test(date) || isNaN(day) || day.toISOString().slice(0, 10) !== date) return c.json({ error: 'Pick a date.' }, 400);
   if (!Array.isArray(b.rows) || b.rows.length > 200) return c.json({ error: 'A setlist can have up to 200 songs.' }, 400);
-  const rows = b.rows.map((r) => ({ singer: str(r?.singer, 200), song: str(r?.song, 200), credit: str(r?.credit, 300), comment: str(r?.comment, 500), after_break: r?.after_break ? 1 : 0 })).filter((r) => r.singer || r.song || r.credit || r.comment);
+  const rows = b.rows.map((r, at) => ({ at, as_typed: str(r?.as_typed, 200), singer: str(r?.singer, 200), song: str(r?.song, 200), credit: str(r?.credit, 300), comment: str(r?.comment, 500), after_break: r?.after_break ? 1 : 0 })).filter((r) => r.singer || r.song || r.credit || r.comment);
   const book = await singerBook(c.env.DB);
   for (const r of rows) r.singer = book.read(r.singer);
 
@@ -616,8 +616,16 @@ app.post('/herd/save', async (c) => {
   const clash = await db.prepare('SELECT id FROM setlists WHERE sing_id = ? AND date = ? AND id <> ?').bind(singId, date, b.id ?? 0).first();
   if (clash) return c.json({ error: 'There’s already a setlist for this sing on that date.', existing: clash.id }, 409);
 
+  // A title or name that was corrected before is corrected again, unless it's already on this list or they've said to keep it.
+  const right = await corrections(db), listed = current ? await rowsOf(db, current.id) : [], onList = { song: new Set(listed.map((r) => songKey(r.song))), singer: new Set(listed.flatMap((r) => splitSingers(r.singer).map(nameKey))) }, fixed = [];
+  const correct = (r, field, was) => {
+    const now = right[field](was);
+    if (now === was || r.as_typed === was || onList[field].has(field === 'song' ? songKey(was) : nameKey(was))) return was;
+    fixed.push({ at: r.at, field, was, now }); return now;
+  };
+  for (const r of rows) { if (r.song) r.song = correct(r, 'song', r.song); if (r.singer) r.singer = joinSingers(splitSingers(r.singer).flatMap((n) => splitSingers(correct(r, 'singer', n)))); }
   // New titles get the site's capitals. Changing the capitals of a title already on this list, when no other list has it, is left as typed.
-  const written = await titleBook(db, current?.id ?? 0), had = new Set(current ? (await rowsOf(db, current.id)).map((r) => r.song.toLowerCase()) : []);
+  const written = await titleBook(db, current?.id ?? 0), had = new Set(listed.map((r) => r.song.toLowerCase()));
   for (const r of rows) if (!had.has(r.song.toLowerCase()) || written.known(r.song)) r.song = written(r.song);
   // One title can be two songs. The credit says which.
   const twins = await twinBook(db);
@@ -635,7 +643,7 @@ app.post('/herd/save', async (c) => {
   await enlist(db, rows.map((r) => r.credit));
   const after = await snapshot(db, saved.id);
   if (!(b.live && current && await extendLive(db, c.get('me'), saved.id, after))) await audit(c, !current ? 'Started a setlist' : b.live ? LIVE : 'Edited', { setlist: saved.id, before, after });
-  return c.json(saved);
+  return c.json({ ...saved, ...(fixed.length && { fixed }) });
 });
 
 const missingFrom = (rows) => !rows.length ? 'Add at least one song before publishing.'

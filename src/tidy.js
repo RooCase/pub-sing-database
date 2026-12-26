@@ -184,9 +184,8 @@ export async function singerBook(db) {
   return { groups, known, read: (text) => joinSingers(readSingers(text, groups, known)) };
 }
 
-// Applies earlier renames to newly imported rows, so a fixed misspelling stays fixed.
-export async function fixer(db) {
-  const book = await singerBook(db), written = await titleBook(db), twins = await twinBook(db);
+// Earlier corrections, so a fixed mistake stays fixed. Each of these takes one title or one name, and gives back the right one.
+export async function corrections(db) {
   const maps = { song: new Map(), singer: new Map() };
   for (const r of await all(db.prepare('SELECT kind, old, new FROM renames WHERE undone = 0 ORDER BY id'))) {
     // A first name alone could be someone else next time.
@@ -196,11 +195,20 @@ export async function fixer(db) {
     m.set(key, r.new);
     if (keyOf(r.kind, r.new) !== key) m.delete(keyOf(r.kind, r.new));
   }
+  // A title that has since become one of a song's names isn't a mistake any more.
+  const titles = await all(db.prepare('SELECT title, key FROM titles')), exact = new Set(titles.map((t) => t.title.toLowerCase())), keys = new Set(titles.map((t) => t.key));
+  return {
+    song: (text) => { const key = songKey(text), to = maps.song.get(key); return !to || exact.has(text.trim().toLowerCase()) || (keys.has(key) && songKey(to) !== key) ? text : to; },
+    singer: (name) => maps.singer.get(singerKey(name)) ?? name,
+  };
+}
+export async function fixer(db) {
+  const book = await singerBook(db), written = await titleBook(db), twins = await twinBook(db), right = await corrections(db);
   const group = (names) => splitSingers(names).find((n) => book.groups.has(n.toLowerCase()));
   return (row) => twins.settle({
     ...row,
     ...(row.comment === undefined && group(row.singer) && { comment: `As ${group(row.singer)}` }),
-    song: written(maps.song.get(songKey(row.song)) ?? row.song),
-    singer: book.read(book.read(row.singer).split(JOINS).map((part, i) => (i % 2 ? part : maps.singer.get(singerKey(part)) ?? part)).join('')),
+    song: written(right.song(row.song)),
+    singer: book.read(book.read(row.singer).split(JOINS).map((part, i) => (i % 2 ? part : right.singer(part))).join('')),
   });
 }

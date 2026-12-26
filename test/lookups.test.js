@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { lookups } from '../src/text.js';
 
-const title = (song) => { const [[, a], [, b]] = lookups(song); const t = new URL(a).searchParams.get('song'); assert.equal(new URL(b).searchParams.get('query'), t); return t; };
+const title = (song) => { const [[, b], [, a]] = lookups(song); const t = new URL(a).searchParams.get('song'); assert.equal(new URL(b).searchParams.get('query'), t); return t; };
 test('titles are cleaned up for other sites', () => {
   assert.equal(title('Barrett’s Privateers'), "Barrett's Privateers");
   assert.equal(title('Rolling Home (Round Goes the Wheel of Fortune)'), 'Rolling Home');

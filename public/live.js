@@ -1,4 +1,4 @@
-import { readSingers, joinSingers, songKey } from './setlist-text.js';
+import { readSingers, joinSingers, splitSingers, songKey } from './setlist-text.js';
 
 const $ = (id) => document.getElementById(id);
 const { sing, setlist, rows: saved, singers, groups, songs, aliases } = JSON.parse($('data').textContent);
@@ -59,16 +59,27 @@ function remove(i) {
 const say = (text, bad = false) => { $('state').textContent = text; $('state').classList.toggle('bad', bad); };
 function changed() { unsaved = true; try { localStorage.setItem(keep, JSON.stringify({ version: setlist.version ?? 0, rows })); } catch {} save(); }
 function stop(text, href, label) { stuck = true; const a = document.createElement('a'); a.href = href; a.textContent = label; a.target = '_blank'; $('notice').replaceChildren(`${text} `, a); say('Not saved. Everything is still on this phone.', true); }
+const swap = (r, field, was, now) => { r[field] = field === 'song' ? now : joinSingers(splitSingers(r.singer).flatMap((n) => (n === was ? splitSingers(now) : [n]))); };
+// A mistake that was corrected before is corrected again when it's saved. Say so, and let them keep what they typed.
+const fixes = document.createElement('div'); fixes.setAttribute('role', 'status'); $('state').after(fixes);
+function showFixed(fixed) {
+  for (const { at, field, was, now } of fixed) {
+    const r = rows[at], p = document.createElement('p'), b = document.createElement('button'); if (!r) continue; swap(r, field, was, now);
+    b.type = 'button'; b.textContent = `Keep “${was}”`; b.addEventListener('click', () => { p.remove(); if (!rows.includes(r)) return; r.as_typed = was; swap(r, field, now, was); draw(); changed(); });
+    p.append(`Changed “${was}” to “${now}”, because it was corrected before. `, b); fixes.append(p);
+  }
+}
 async function save() {
   if (busy || stuck || !unsaved) return;
   busy = true; clearTimeout(timer); say('Saving…'); const sent = JSON.stringify(rows);
   try {
     const res = await fetch('/herd/save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: setlist.id, version: setlist.version, singId: sing.id, title: setlist.title, date: setlist.date, intro: setlist.intro, live: true, rows: JSON.parse(sent) }), signal: AbortSignal.timeout(15000) });
     if (res.redirected || res.status === 401 || res.status === 403) return stop('You’ve been signed out. Sign in again in another tab, then reload this page.', '/login', 'Sign in');
-    const out = await res.json();
+    const { fixed = [], ...out } = await res.json();
     if (!res.ok) return stop(out.error, out.existing ? `/herd/edit/${out.existing}` : '/setlists', out.existing ? 'Open that setlist' : 'See all setlists');
     Object.assign(setlist, out);
-    if (JSON.stringify(rows) === sent) { unsaved = false; localStorage.removeItem(keep); say(`Saved. ${rows.length} ${rows.length === 1 ? 'song' : 'songs'} in the draft.`); } else try { localStorage.setItem(keep, JSON.stringify({ version: setlist.version, rows })); } catch {}
+    const same = JSON.stringify(rows) === sent; if (same) showFixed(fixed);
+    if (same) { unsaved = false; localStorage.removeItem(keep); say(`Saved. ${rows.length} ${rows.length === 1 ? 'song' : 'songs'} in the draft.`); } else try { localStorage.setItem(keep, JSON.stringify({ version: setlist.version, rows })); } catch {}
     draw();
   } catch { say('No signal. Your songs are safe on this phone, and we’ll keep trying.', true); timer = setTimeout(save, 10000); return; } finally { busy = false; }
   if (unsaved) save();
@@ -81,7 +92,7 @@ $('one').addEventListener('submit', (e) => {
   const row = { singer: joinSingers(whoNow()), song: $('what').value.trim(), credit: $('credit').value.trim(), comment: $('comment').value.trim(), after_break: 0 };
   if (!row.song && !row.singer) return $('who').focus();
   if (editing >= 0) rows[editing] = { ...row, after_break: rows[editing].after_break }; else { row.after_break = breakNext && rows.length ? 1 : 0; breakNext = false; rows.push(row); }
-  $('notice').replaceChildren(); clear(); changed(); $('who').focus({ preventScroll: true }); $('one').scrollIntoView({ block: 'start' });
+  $('notice').replaceChildren(); fixes.replaceChildren(); clear(); changed(); $('who').focus({ preventScroll: true }); $('one').scrollIntoView({ block: 'start' });
 });
 $('who').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !$('what').value) { e.preventDefault(); $('what').focus(); } });
 $('who').addEventListener('input', () => { pickSingers(); pickSongs(); });

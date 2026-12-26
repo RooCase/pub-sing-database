@@ -149,9 +149,8 @@ p > .button { margin: .2rem .3rem .2rem 0; }
 .hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .pick input { width: auto; min-height: 0; margin: 0; flex: none; accent-color: var(--link); } .pick { white-space: nowrap; }
 .count:not(:empty) { margin-left: .35rem; } .confirm button { padding-inline: 1rem; }
-.look { margin: .4rem 0 .6rem; } .look span { display: block; font-size: .92rem; color: var(--soft); } .look a { display: inline-block; padding: .2rem 0; }
+.about .look { display: flex; flex-wrap: wrap; gap: 0 1.1rem; margin-top: .3rem; } .look a { padding: .35rem 0; }
 .plain { padding-left: 1.2rem; } .plain li { margin: .3rem 0; }
-.look label { margin: .2rem 0 .2rem; }
 
 /* Home, About and Contact. Bands run edge to edge and alternate, as on the old site. */
 .wide { max-width: none; padding: 0; } main.wide + footer { margin-top: 0; }
@@ -248,4 +247,4 @@ body:has(main.wide) .strip { padding-inline: max(1.25rem, calc((100% - 72.5rem) 
 .step, .other { display: none; } .pairing:has(input[value=same]:checked) .step.one, .pairing:has(input[value=related]:checked) .step.related { display: block; } fieldset:has(input[name=title][value=other]:checked) .other { display: block; } .step { margin: 0 0 1rem; padding: 1rem 1.1rem; background: var(--panel); border-radius: 8px; }
 @supports not selector(:has(a)) { .step, .other { display: block; } }
 .roud-ask { margin: 0 0 1rem; } .roud-ask fieldset { margin-bottom: .4rem; } .roud-ask .help { display: none; margin: 0; } .roud-ask:has(input:checked:not([value=""])) .help { display: block; }
-.pairing > button[hidden] { display: none; } .pairing .option span, .tile strong { color: var(--text); font-size: 1rem; } button.tile:hover strong { color: #fff; } .pairing .more { margin: 0; } .skip { margin-top: .25rem; }
+.pairing > button[hidden] { display: none; } .pairing .option span, .tile strong { color: var(--text); font-size: 1rem; } button.tile:hover strong { color: #fff; } .pairing .more { margin: 0; } .pairing .more button { padding: .5rem 1rem; } .skip { margin-top: .25rem; }
