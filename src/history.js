@@ -45,7 +45,7 @@ export function historyCsv(rows) {
   let last;
   const lines = rows.map((r) => {
     const opening = r.id !== last; last = r.id;
-    return [r.date, r.name, r.venue, r.title, r.status === 'draft' ? 'Draft' : 'Published', r.position === null ? '' : r.position + 1, r.break_done ? 'Yes' : '', r.song, r.singer, r.credit, r.comment, opening ? r.intro : ''];
+    return [r.date, r.name, r.venue, r.title, r.status === 'draft' ? 'Draft' : 'Published', r.position === null ? '' : r.position + 1, r.break_done === 2 ? 'Aftersing' : r.break_done ? 'Yes' : '', r.song, r.singer, r.credit, r.comment, opening ? r.intro : ''];
   });
   // The mark at the start tells Excel the file holds accented letters.
   return `\ufeff${[head, ...lines].map((l) => l.map(cell).join(',')).join('\r\n')}\r\n`;

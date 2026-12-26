@@ -1,3 +1,4 @@
+import { PAUSE_NAMES } from '../public/setlist-text.js';
 export { songKey } from '../public/setlist-text.js';
 // A song that carries its writer in its title doesn't need the same credit after it.
 export const shownCredit = (r) => (r.credit && r.song?.toLowerCase().endsWith(`(${r.credit.toLowerCase()})`) ? '' : r.credit ?? '');
@@ -17,7 +18,7 @@ export const escapeXml = (s) => String(s).replace(/[\u0000-\u0008\u000b\u000c\u0
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 export function facebookText({ intro, rows }) {
-  const lines = rows.map((r) => `${r.after_break ? 'BREAK\n\n' : ''}${r.singer ? `${r.singer} – ` : ''}${r.song}${shownCredit(r) ? ` (${r.credit})` : ''}${r.comment ? `\n${r.comment}` : ''}`);
+  const lines = rows.map((r) => `${r.after_break ? `${PAUSE_NAMES[r.after_break].toUpperCase()}\n\n` : ''}${r.singer ? `${r.singer} – ` : ''}${r.song}${shownCredit(r) ? ` (${r.credit})` : ''}${r.comment ? `\n${r.comment}` : ''}`);
   return [...paragraphs(intro), 'Who sang what was as follows:', ...lines].join('\n\n');
 }
 
@@ -25,7 +26,7 @@ export function rssFeed(origin, lists) {
   const items = lists.map((l) => {
     const url = `${origin}/setlists/${l.slug}/${l.date}`;
     const body = paragraphs(l.intro).map((p) => `<p>${escapeXml(p)}</p>`).join('') + '<ol>' +
-      l.rows.map((r, i) => `${r.after_break ? `</ol><p>Break</p><ol start="${i + 1}">` : ''}<li>${r.singer ? `${escapeXml(r.singer)} – ` : ''}<em>${escapeXml(r.song)}</em>${shownCredit(r) ? ` (${escapeXml(r.credit)})` : ''}${r.comment ? `<br>${escapeXml(r.comment)}` : ''}</li>`).join('') + '</ol>';
+      l.rows.map((r, i) => `${r.after_break ? `</ol><p>${PAUSE_NAMES[r.after_break]}</p><ol start="${i + 1}">` : ''}<li>${r.singer ? `${escapeXml(r.singer)} – ` : ''}<em>${escapeXml(r.song)}</em>${shownCredit(r) ? ` (${escapeXml(r.credit)})` : ''}${r.comment ? `<br>${escapeXml(r.comment)}` : ''}</li>`).join('') + '</ol>';
     return `<item><title>${escapeXml(l.title)}</title><link>${escapeXml(url)}</link><guid isPermaLink="true">${escapeXml(url)}</guid>` +
       `<pubDate>${new Date(l.published_at).toUTCString()}</pubDate><category>${escapeXml(l.name)}</category><description>${escapeXml(body)}</description></item>`;
   });

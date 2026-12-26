@@ -1,3 +1,4 @@
+import { PAUSE_NAMES } from '../public/setlist-text.js';
 import { longDate, paragraphs, place, escapeXml as esc, shownCredit } from './text.js';
 import { budget, forgetUsage } from './mail-budget.js';
 
@@ -19,11 +20,11 @@ export function setlistEmail(origin, list) {
   const url = `${origin}/setlists/${list.slug}/${list.date}`, where = `${longDate(list.date)} ${place(list.venue)}`;
   const html = page(`<p style="margin:0;color:#5a655f">${esc(where)}</p><h1 style="font-size:24px;line-height:1.3;margin:4px 0 20px">${esc(list.title)}</h1>
 ${paragraphs(list.intro).map((p) => `<p>${esc(p).replace(/\n/g, '<br>')}</p>`).join('')}
-<ol style="padding-left:28px;margin:24px 0">${list.rows.map((r, i) => `${r.after_break ? `</ol><p style="margin:24px 0;color:#5a655f">Break</p><ol start="${i + 1}" style="padding-left:28px;margin:24px 0">` : ''}<li style="margin:0 0 12px"><strong>${esc(r.song)}</strong>${r.singer ? `, ${esc(r.singer)}` : ''}${shownCredit(r) ? `<br><span style="color:#5a655f;font-size:14px">${esc(r.credit)}</span>` : ''}${r.comment ? `<br><em style="font-size:14px">${esc(r.comment)}</em>` : ''}</li>`).join('')}</ol>
+<ol style="padding-left:28px;margin:24px 0">${list.rows.map((r, i) => `${r.after_break ? `</ol><p style="margin:24px 0;color:#5a655f">${PAUSE_NAMES[r.after_break]}</p><ol start="${i + 1}" style="padding-left:28px;margin:24px 0">` : ''}<li style="margin:0 0 12px"><strong>${esc(r.song)}</strong>${r.singer ? `, ${esc(r.singer)}` : ''}${shownCredit(r) ? `<br><span style="color:#5a655f;font-size:14px">${esc(r.credit)}</span>` : ''}${r.comment ? `<br><em style="font-size:14px">${esc(r.comment)}</em>` : ''}</li>`).join('')}</ol>
 <p><a href="${esc(url)}" style="color:#213f8f">See this setlist on the website</a></p>
 <p style="margin-top:32px;padding-top:16px;border-top:1px solid #ccd3cf;color:#5a655f;font-size:14px">You signed up for Twin Cities Pub Sings setlists. <a href="${UNSUBSCRIBE}" style="color:#5a655f">Unsubscribe</a></p>`);
   const text = [where, list.title, ...paragraphs(list.intro),
-    list.rows.map((r, i) => `${r.after_break ? '\nBreak\n\n' : ''}${i + 1}. ${r.song}${r.singer ? `, ${r.singer}` : ''}${shownCredit(r) ? ` (${r.credit})` : ''}${r.comment ? `\n   ${r.comment}` : ''}`).join('\n'),
+    list.rows.map((r, i) => `${r.after_break ? `\n${PAUSE_NAMES[r.after_break]}\n\n` : ''}${i + 1}. ${r.song}${r.singer ? `, ${r.singer}` : ''}${shownCredit(r) ? ` (${r.credit})` : ''}${r.comment ? `\n   ${r.comment}` : ''}`).join('\n'),
     url, `You signed up for Twin Cities Pub Sings setlists.\nUnsubscribe: ${UNSUBSCRIBE}`].join('\n\n');
   return { subject: list.title, html, text };
 }

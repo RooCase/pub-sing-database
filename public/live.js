@@ -1,11 +1,11 @@
-import { readSingers, joinSingers, splitSingers, songKey } from './setlist-text.js';
+import { PAUSE_NAMES, readSingers, joinSingers, splitSingers, songKey } from './setlist-text.js';
 
 const $ = (id) => document.getElementById(id);
 const { sing, setlist, rows: saved, singers, groups, songs, aliases } = JSON.parse($('data').textContent);
 const keep = `live-${sing.slug}-${setlist.date}`, usual = new Map(singers.map(([name, ...list]) => [name.toLowerCase(), list])), credits = new Map(songs.map(([t, c]) => [t.toLowerCase(), c]));
 const groupBook = new Map(groups.map((g) => [g.name.toLowerCase(), g.members])), known = new Map(singers.filter(([n]) => n.includes(' ')).map(([n]) => [n.toLowerCase(), n]));
 const plain = (t) => t.normalize('NFKD').replace(/[\u0300-\u036f'’‘]/g, '').toLowerCase(), index = songs.map(([title, , times]) => ({ title, times, words: plain(title) })), names = [...singers.map(([n]) => n), ...groups.map((g) => g.name)].map((n) => ({ n, words: plain(n) }));
-let rows = saved, editing = -1, breakNext = false, unsaved = false, busy = false, stuck = false, timer;
+let rows = saved, editing = -1, breakNext = 0, unsaved = false, busy = false, stuck = false, timer;
 
 // Every typed word has to start a word in the name or title.
 const fits = (text, words) => words.every((w) => text.startsWith(w) || text.includes(` ${w}`) || text.includes(`-${w}`) || text.includes(`(${w}`));
@@ -35,11 +35,11 @@ function hint() {
 }
 function draw() {
   $('count').textContent = rows.length;
-  $('doing').textContent = editing >= 0 ? `Change song ${editing + 1}` : `Song ${rows.length + 1}${breakNext ? ', after the break' : ''}`;
-  $('put').textContent = editing >= 0 ? 'Save change' : 'Add song'; $('cancel').hidden = editing < 0; $('pause').hidden = editing >= 0; $('pause').textContent = breakNext ? 'No break' : 'Break';
+  $('doing').textContent = editing >= 0 ? `Change song ${editing + 1}` : `Song ${rows.length + 1}${['', ', after the break', ', starting the aftersing'][breakNext]}`;
+  $('put').textContent = editing >= 0 ? 'Save change' : 'Add song'; $('cancel').hidden = editing < 0; $('pause').hidden = $('after').hidden = editing >= 0; $('pause').textContent = breakNext === 1 ? 'No break' : 'Break'; $('after').textContent = breakNext === 2 ? 'No aftersing' : 'Aftersing';
   const items = [];
   rows.forEach((r, i) => {
-    if (r.after_break) { const li = document.createElement('li'); li.className = 'pause'; li.textContent = 'Break'; items.push(li); }
+    if (r.after_break) { const li = document.createElement('li'); li.className = 'pause'; li.textContent = PAUSE_NAMES[r.after_break]; items.push(li); }
     const li = document.createElement('li'), title = document.createElement('strong'), who = document.createElement('span'), tools = document.createElement('div'); title.textContent = `${i + 1}. ${r.song || 'No title yet'}`; who.textContent = r.singer || 'No singer yet'; tools.className = 'tools';
     for (const [text, act] of [['Change', () => edit(i)], ['Remove', () => remove(i)]]) { const b = document.createElement('button'); b.type = 'button'; b.className = 'link'; b.textContent = text; b.setAttribute('aria-label', `${text} ${r.song || `song ${i + 1}`}`); b.addEventListener('click', act); tools.append(b); }
     li.append(title, who, tools); items.push(li);
@@ -50,9 +50,9 @@ function draw() {
 function clear() { editing = -1; for (const id of ['who', 'what', 'credit', 'comment']) $(id).value = ''; $('extra').open = false; pickSingers(); pickSongs(); hint(); draw(); }
 function edit(i) { editing = i; const r = rows[i]; $('who').value = r.singer; $('what').value = r.song; $('credit').value = r.credit; $('comment').value = r.comment; $('extra').open = Boolean(r.comment); pickSingers(); pickSongs(); hint(); draw(); $('one').scrollIntoView(); }
 function remove(i) {
-  const [gone] = rows.splice(i, 1); if (gone.after_break && rows[i]) rows[i].after_break = 1;
+  const [gone] = rows.splice(i, 1), next = rows[i], had = next?.after_break; if (gone.after_break && next && !had) next.after_break = gone.after_break;
   if (editing >= 0) clear();
-  draw(); changed(); const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Put it back'; b.addEventListener('click', () => { if (gone.after_break && rows[i]) rows[i].after_break = 0; rows.splice(i, 0, gone); $('notice').replaceChildren(); draw(); changed(); }); $('notice').replaceChildren(`Removed ${gone.song || 'that song'}. `, b);
+  draw(); changed(); const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Put it back'; b.addEventListener('click', () => { if (next && rows.includes(next)) next.after_break = had; rows.splice(i, 0, gone); $('notice').replaceChildren(); draw(); changed(); }); $('notice').replaceChildren(`Removed ${gone.song || 'that song'}. `, b);
 }
 
 // The phone keeps its own copy until the server has it.
@@ -91,7 +91,7 @@ $('one').addEventListener('submit', (e) => {
   e.preventDefault();
   const row = { singer: joinSingers(whoNow()), song: $('what').value.trim(), credit: $('credit').value.trim(), comment: $('comment').value.trim(), after_break: 0 };
   if (!row.song && !row.singer) return $('who').focus();
-  if (editing >= 0) rows[editing] = { ...row, after_break: rows[editing].after_break }; else { row.after_break = breakNext && rows.length ? 1 : 0; breakNext = false; rows.push(row); }
+  if (editing >= 0) rows[editing] = { ...row, after_break: rows[editing].after_break }; else { row.after_break = rows.length ? breakNext : 0; breakNext = 0; rows.push(row); }
   $('notice').replaceChildren(); fixes.replaceChildren(); clear(); changed(); $('who').focus({ preventScroll: true }); $('one').scrollIntoView({ block: 'start' });
 });
 $('who').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !$('what').value) { e.preventDefault(); $('what').focus(); } });
@@ -99,12 +99,13 @@ $('who').addEventListener('input', () => { pickSingers(); pickSongs(); });
 $('what').addEventListener('input', () => { pickSongs(); hint(); });
 // A title typed out by hand gets its usual writer too.
 $('what').addEventListener('change', () => { if (!$('credit').value) $('credit').value = credits.get($('what').value.trim().toLowerCase()) ?? ''; });
-$('pause').addEventListener('click', () => { breakNext = !breakNext; draw(); });
+$('pause').addEventListener('click', () => { breakNext = breakNext === 1 ? 0 : 1; draw(); });
+$('after').addEventListener('click', () => { breakNext = breakNext === 2 ? 0 : 2; draw(); });
 $('cancel').addEventListener('click', clear);
 
 let left = null; try { left = JSON.parse(localStorage.getItem(keep) ?? 'null'); } catch {}
 // A save can land just as the page closes. Then the draft already has everything, and there's nothing to restore.
-const alike = (a, b) => a.length === b.length && a.every((r, i) => songKey(r.song) === songKey(b[i].song) && r.singer.toLowerCase() === b[i].singer.toLowerCase() && r.comment === (b[i].comment ?? '') && Boolean(r.after_break) === Boolean(b[i].after_break));
+const alike = (a, b) => a.length === b.length && a.every((r, i) => songKey(r.song) === songKey(b[i].song) && r.singer.toLowerCase() === b[i].singer.toLowerCase() && r.comment === (b[i].comment ?? '') && (r.after_break || 0) === (b[i].after_break || 0));
 if (left && alike(left.rows, saved)) { localStorage.removeItem(keep); left = null; }
 if (left && left.version === (setlist.version ?? 0)) { rows = left.rows; clear(); changed(); } else {
   clear(); if (rows.length) say(`${rows.length} ${rows.length === 1 ? 'song' : 'songs'} in the draft so far.`);

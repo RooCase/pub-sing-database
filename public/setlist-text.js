@@ -31,20 +31,32 @@ export function readSingers(text, groups, known) {
   });
 }
 
+// What can come before a song, by the number kept in `after_break`.
+export const PAUSE_NAMES = ['', 'Break', 'Aftersing'];
+// A line that starts the aftersing: "AFTERSING", "After sing songs:", "Post sings if I was able to catch them:".
+const AFTER = /^[\W_]*(?:and then )?(?:the )?(?:after|post)[\s-]?sings?(?:\s+songs?)?(?:\s+(?:if|that|as far as)\b[^–—]*)?[\W_]*$/i;
+export const isAftersing = (line) => AFTER.test(line);
+// "After-sing: The Foggy Dew - Alex Moen" has the first song on the same line, so it becomes two lines.
+export const splitAftersing = (text) => text.replace(/^[^\S\n]*(?:after|post)[ -]?sing[^\S\n]*(?:[:,–—]|-(?=\s))[^\S\n]*(?=[\p{L}\p{N}“"'’(])/gimu, 'AFTERSING\n');
+// Songs in the aftersing are often listed with no singer. This tells a title from a sentence.
+export const looksLikeTitle = (line) => { const l = line.trim(), n = l.replace(/\([^)]*\)/g, ' ').split(/\s+/).filter(Boolean).length; return n > 0 && n <= 10 && !/^\(|[.!:]$|\p{L}\?$|^(?:thank|that['’]s|let me|see you|please|corrections?\b|join us|next )/iu.test(l); };
+
 // Turns "Singer – Song (credit)" lines into rows. Lines it can't read are returned, not dropped.
 export function parseSetlist(text) {
   const rows = [], unread = [];
-  let pause = false;
-  for (const raw of text.split(/\r?\n/)) {
+  let pause = 0, after = false;
+  for (const raw of splitAftersing(text).split(/\r?\n/)) {
     const line = raw.replace(/[\u200b\ufeff]/g, '').replace(/\u00a0/g, ' ').trim();
     if (!line) continue;
-    if (/^[\W_]*(break|intermission|second half)[\W_]*$/i.test(line)) { pause = rows.length > 0; continue; }
+    if (/^[\W_]*(break|intermission|second half)[\W_]*$/i.test(line)) { pause = rows.length ? 1 : 0; continue; }
+    if (isAftersing(line)) { pause = rows.length ? 2 : 0; after = true; continue; }
     const clean = line.replace(/^(?:\d+[.)]|[•*·])\s*/, '');
     const m = clean.match(/^(.+?)(?:\s*[–—]\s*|\s+-{1,2}\s+)(.+)$/);
-    if (!m || m[1].length > 80) { unread.push(line); continue; }
-    const [song, credit] = splitCredit(m[2].trim());
-    rows.push({ singer: m[1].trim(), song, credit, ...(pause && { after_break: 1 }) });
-    pause = false;
+    const alone = after && !m && looksLikeTitle(clean);
+    if (!alone && (!m || m[1].length > 80)) { unread.push(line); continue; }
+    const [song, credit] = splitCredit(alone ? clean : m[2].trim());
+    rows.push({ singer: alone ? '' : m[1].trim(), song, credit, ...(pause && { after_break: pause }) });
+    pause = 0;
   }
   return { rows, unread };
 }

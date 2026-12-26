@@ -1,4 +1,4 @@
-import { byTitle } from '../public/setlist-text.js';
+import { byTitle, PAUSE_NAMES } from '../public/setlist-text.js';
 import { html, raw } from 'hono/html';
 import { asset } from './assets.js';
 import { CHOICES } from './names.js';
@@ -78,7 +78,7 @@ export const setlistBody = (l) => html`<article>
 <p class="when">${longDate(l.date)} ${place(l.venue)}</p>
 <h1>${l.title}</h1>
 ${paragraphs(l.intro).map((p) => html`<p class="intro">${p}</p>`)}
-<ol class="setlist">${l.rows.map((r) => html`${r.after_break ? html`<li class="pause">Break</li>` : ''}<li>
+<ol class="setlist">${l.rows.map((r) => html`${r.after_break ? html`<li class="pause">${PAUSE_NAMES[r.after_break]}</li>` : ''}<li>
 <span class="song">${r.song_key ? html`<a href="/songs/${encodeURIComponent(r.song_key)}">${r.song}</a>` : r.song || 'Song not filled in'}</span>
 <span class="singer">${names(r)}</span>
 ${r.first ? html`<span class="first">First on record</span>` : ''}
@@ -450,7 +450,7 @@ ${original ? html`<details><summary>Original Facebook post</summary><pre>${origi
 <textarea id="pasted" rows="6"></textarea><p id="paste-result" role="status"></p>
 <button type="button" id="split">Split into rows</button></details>
 <ol id="rows"></ol>
-<div class="actions"><button type="button" id="add">Add a song</button><button type="button" id="pause">Add a break</button></div>
+<div class="actions"><button type="button" id="add">Add a song</button><button type="button" id="pause">Add a break</button><button type="button" id="after">Add the aftersing</button></div>
 <datalist id="singers">${data.groups.map((g) => html`<option value="${g.name}">${g.members.join(', ')}</option>`)}${data.singers.map((s) => html`<option value="${s}"></option>`)}</datalist>
 <datalist id="songs">${(() => { const lead = new Map(data.aliases.map((a) => [a.key, a.lead])); return data.songs.map((s) => { const to = lead.get(songKey(s.song)); return html`<option value="${s.song}">${to ? `Another name for ${to}` : ''}</option>`; }); })()}</datalist>
 <div class="actions"><button class="primary" id="preview">Save and preview</button>
@@ -468,7 +468,7 @@ export const livePage = (data, sings) => layout('At the sing', html`<div class="
 <label for="what">Song</label><input id="what" maxlength="200" autocomplete="off" autocapitalize="words" autocorrect="off" enterkeyhint="done"><div class="chips" id="what-picks" role="group" aria-label="Suggested songs"></div>
 <p id="hint" class="help" role="status"></p>
 <details id="extra"><summary>Writer or comment</summary><label for="credit">Writer</label><input id="credit" maxlength="300" autocomplete="off"><label for="comment">Comment (public)</label><input id="comment" maxlength="500" autocomplete="off"></details>
-<div class="actions"><button class="primary" id="put">Add song</button><button type="button" id="pause">Break</button><button type="button" id="cancel" hidden>Cancel</button></div></form>
+<div class="actions"><button class="primary" id="put">Add song</button><button type="button" id="pause">Break</button><button type="button" id="after">Aftersing</button><button type="button" id="cancel" hidden>Cancel</button></div></form>
 <p id="state" role="status">Each song is saved to a private draft as you add it.</p>
 <h2>So far (<span id="count">0</span>)</h2><ol id="list" class="entries"></ol>
 <div class="actions"><a class="button" id="finish" hidden href="#">Check it and publish</a></div></div>
@@ -696,7 +696,7 @@ ${error ? html`<p class="error" role="alert">${error}</p>` : ''}
 <form method="post" action="/submit" class="fix"><div class="two"><div><label for="sing">Which sing?</label><select id="sing" name="sing" required autocomplete="off"><option value="">Choose one</option>${sings.map((s) => html`<option value="${s.slug}" ${s.slug === f.sing ? raw('selected') : ''}>${s.past ? `A special sing at ${s.venue}` : `${s.venue}, ${s.name}`}</option>`)}</select></div>
 <div><label for="date">Date</label><input id="date" name="date" type="date" required max="${today}" value="${f.date ?? ''}"></div></div>${chosen?.label ? html`<p class="help">${chosen.label}</p>` : ''}
 <label for="text">The songs, one per line</label><textarea id="text" name="text" rows="12" required maxlength="20000" aria-describedby="how">${f.text ?? ''}</textarea>
-<p id="how" class="help">For example: Nat Case – Archimedes. Song first is fine too. Full names help, and so does a line that says BREAK.</p>
+<p id="how" class="help">For example: Nat Case – Archimedes. Song first is fine too. Full names help, and so does a line that says BREAK or AFTERSING.</p>
 <label for="note">Anything we should know? (optional)</label><textarea id="note" name="note" rows="2" maxlength="1000">${f.note ?? ''}</textarea>
 <label for="who">Your name (optional, only songherders see it)</label><input id="who" name="who" maxlength="80" autocomplete="name" value="${f.who ?? ''}">
 <div hidden><label>Leave this empty <input name="website" tabindex="-1" autocomplete="off"></label></div>
@@ -867,5 +867,5 @@ ${sings.map((s) => html`<option value="${s.slug}" ${p.sing?.slug === s.slug ? ra
 <div class="actions"><button class="primary">Make draft and edit</button><button formaction="/herd/import/${p.id}/skip" formnovalidate>Skip this post</button></div></form>
 <h2>What was read</h2>
 ${p.intro ? html`<p class="intro">${p.intro}</p>` : ''}
-<ol class="setlist">${p.rows.map((r) => html`<li><span class="song">${r.song}</span><span class="singer">${r.singer}</span>${r.credit ? html`<span class="credit">${r.credit}</span>` : ''}</li>`)}</ol>
+<ol class="setlist">${p.rows.map((r) => html`${r.after_break ? html`<li class="pause">${PAUSE_NAMES[r.after_break]}</li>` : ''}<li><span class="song">${r.song}</span><span class="singer">${r.singer}</span>${r.credit ? html`<span class="credit">${r.credit}</span>` : ''}</li>`)}</ol>
 <h2>Original post</h2><pre>${p.text}</pre>`, { herder: true });

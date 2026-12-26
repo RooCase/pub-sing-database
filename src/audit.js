@@ -24,7 +24,7 @@ export const historyRows = (db, { setlist, page }) => all(db.prepare(`SELECT h.*
   LEFT JOIN setlists l ON l.id = h.setlist_id LEFT JOIN sings s ON s.id = l.sing_id WHERE (?1 IS NULL OR h.setlist_id = ?1) ORDER BY h.id DESC LIMIT ?2 OFFSET ?3`)
   .bind(setlist ?? null, HISTORY_PAGE + 1, (page - 1) * HISTORY_PAGE));
 
-const line = (r) => `${r.song || 'No song'}${r.singer ? `, ${r.singer}` : ''}${r.credit ? ` (${r.credit})` : ''}${r.comment ? `. ${r.comment}` : ''}${r.after_break ? ' [after the break]' : ''}`;
+const line = (r) => `${r.song || 'No song'}${r.singer ? `, ${r.singer}` : ''}${r.credit ? ` (${r.credit})` : ''}${r.comment ? `. ${r.comment}` : ''}${['', ' [after the break]', ' [aftersing starts]'][r.after_break ?? 0]}`;
 const FIELDS = { title: 'Title', date: 'Date', sing: 'Sing', intro: 'Intro' };
 // What differs between two versions of a setlist, as { what, was, now }.
 export function changesBetween(before, after) {

@@ -1,4 +1,4 @@
-import { parseSetlist, readSingers, joinSingers, songKey } from './setlist-text.js';
+import { PAUSE_NAMES, parseSetlist, readSingers, joinSingers, songKey } from './setlist-text.js';
 
 const $ = (id) => document.getElementById(id);
 const { sing, setlist, rows, songs, singers, groups, twins, aliases } = JSON.parse($('data').textContent);
@@ -24,16 +24,16 @@ function addTools(li, what) {
   tool('Remove', `Remove ${what}`, () => { li.remove(); $('add').focus(); });
   li.append(tools);
 }
-function addBreak() {
+function addBreak(kind = 1) {
   const li = document.createElement('li'), name = document.createElement('strong');
-  li.className = 'pause'; name.textContent = 'Break';
+  li.className = 'pause'; name.textContent = PAUSE_NAMES[kind]; li.dataset.kind = kind;
   li.append(name);
-  addTools(li, 'the break');
+  addTools(li, kind === 2 ? 'the aftersing' : 'the break');
   $('rows').append(li);
 }
 
 function addRow(row = {}, focus = false) {
-  if (row.after_break) addBreak();
+  if (row.after_break) addBreak(row.after_break);
   const li = document.createElement('li');
   const field = (name, label, max, list) => {
     const wrap = document.createElement('label');
@@ -117,7 +117,7 @@ function addRow(row = {}, focus = false) {
 const collect = () => ({
   singId: Number($('sing').value), title: $('title').value, date: $('date').value, intro: $('intro').value,
   rows: [...$('rows').children].filter((li) => !li.matches('.pause')).map((li) => ({
-    after_break: li.previousElementSibling?.matches('.pause') ? 1 : 0,
+    after_break: li.previousElementSibling?.matches('.pause') ? Number(li.previousElementSibling.dataset.kind) : 0,
     singer: joinSingers([...li.querySelectorAll('[name=singer]')].map((i) => i.value.trim()).filter(Boolean)),
     ...Object.fromEntries(['song', 'credit', 'comment'].map((n) => [n, li.querySelector(`[name=${n}]`).value])), ...(li.dataset.typed && { as_typed: li.dataset.typed }),
   })),
@@ -213,6 +213,7 @@ $('editor').addEventListener('keydown', (e) => {
 });
 $('add').addEventListener('click', () => { addRow({}, true); changed(); });
 $('pause').addEventListener('click', () => { addBreak(); addRow({}, true); changed(); });
+$('after').addEventListener('click', () => { addBreak(2); addRow({}, true); changed(); });
 $('split').addEventListener('click', () => {
   const { rows: found, unread } = parseSetlist($('pasted').value);
   if (found.length) {

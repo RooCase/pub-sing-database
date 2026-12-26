@@ -1,5 +1,5 @@
 // Finds setlists in text copied from Facebook pages.
-import { splitCredit } from '../public/setlist-text.js';
+import { splitCredit, isAftersing, looksLikeTitle, splitAftersing } from '../public/setlist-text.js';
 import { songKey } from './text.js';
 import { splitSingers } from './names.js';
 
@@ -77,7 +77,7 @@ const HEADING = /^(who sang|what (was|we) s[ua]ng|here(['’]s| is| are) (what|w
 const PAUSES = /^[\W_]*(break|intermission|half ?way|(first|second|1st|2nd) (set|half)|set (one|two|[12])|overtime|encores?|after the close|post-?game( recap)?)[\W_]*$/i;
 // Also headings in capitals, like "FIRST HALF: FERMENTATION".
 export const isPause = (l) => PAUSE.test(l);
-const PAUSE = { test: (l) => PAUSES.test(l) || /^(first|second|1st|2nd) half\s*[–—-]\s*(started|began|from) /i.test(l) || (/^[A-Z][A-Z\s:'’!-]{5,}$/.test(l) && l.split(/\s+/).length <= 5 && !/\s-+\s/.test(l)) };
+const PAUSE = { test: (l) => PAUSES.test(l) || isAftersing(l) || /^(first|second|1st|2nd) half\s*[–—-]\s*(started|began|from) /i.test(l) || (/^[A-Z][A-Z\s:'’!-]{5,}$/.test(l) && l.split(/\s+/).length <= 5 && !/\s-+\s/.test(l)) };
 // A dash counts when it has a space on at least one side, or is doubled: "Song - Ann", "Song (trad)- Ann", "Ann --Song".
 const DASHES = /\s+[–—-]+\s*|\s*[–—]+\s*|\s*--+\s*|(?<=[^\s–—-])-+\s+/gu;
 const words = (s) => s.split(/\s+/).filter(Boolean).length;
@@ -161,7 +161,7 @@ function lettered(text) {
 }
 function tidyLines(text) {
   const lines = [], letters = lettered(text);
-  for (const raw of text.split('\n')) {
+  for (const raw of splitAftersing(text).split('\n')) {
     const l = raw.replace(/\s*\bSee less$/i, '').trim().replace(/^(?:\d{1,2}[.)](?:\s+(?=\S)|(?=\p{L}))|[•*●▪]\s*(?=\S))/u, '').replace(letters ? /^[A-Z][.)]\s+(?=\S)/ : /^$/, ''), prev = lines.at(-1) ?? '';
     if (!l) continue;
     // A credit that wrapped onto the next line.
@@ -246,8 +246,12 @@ export function readPost(text, known = new Set()) {
   const long = (side) => pairs.reduce((t, p) => t + words(p.first[side]), 0) / pairs.length;
   const kinds = (side) => new Set(pairs.map((p) => p.first[side].toLowerCase())).size, repeats = by === 'hyphen' && (Math.abs(kinds(0) - kinds(1)) >= 2 || Math.max(long(0), long(1)) > 2 * Math.min(long(0), long(1)));
   const looksSwapped = repeats ? (Math.abs(kinds(0) - kinds(1)) >= 2 ? kinds(0) > kinds(1) : long(0) > long(1)) : songFirst > singerFirst, sure = repeats || !pairs.length || Math.abs(songFirst - singerFirst) >= 3;
-  // Songs after the close are often listed without a singer.
-  if (by === 'hyphen' && /^after[ -]?sing\W*$/i.test(lines[end] ?? '')) for (end++; lines[end] && words(lines[end]) <= 5 && !/[.!?:]$|^(thank|thanks|let me|please|see you)\b/i.test(lines[end]); end++) items.push({ alone: lines[end] });
+  // Songs in the aftersing are often listed without a singer, and there may be a line of thanks before them.
+  const later = club ? -1 : lines.findIndex((l, i) => i > first && isAftersing(l));
+  if (later >= 0) {
+    for (const x of items) if (x.alone && lines.indexOf(x.alone) > later) x.fine = looksLikeTitle(x.alone);
+    for (let i = Math.max(end, later + 1); lines[i] && (flags[i] || looksLikeTitle(lines[i])); i++) { items.push(flags[i] ?? { alone: lines[i], fine: true }); end = i + 1; }
+  }
   // Song-first lists often close with a song everyone sang, with no name after it.
   if (!club && looksSwapped && lines[end] && words(lines[end]) <= 8 && !/[.!?:]$/.test(lines[end])) items.push({ alone: lines[end++] });
 
@@ -289,7 +293,7 @@ export function readPost(text, known = new Set()) {
   const intro = lines.slice(0, first);
   if (PAUSE.test(intro.at(-1) ?? '')) intro.pop();
   if (HEADING.test(intro.at(-1) ?? '') && intro.at(-1).length < 160) intro.pop();
-  return { intro: intro.join('\n\n'), alone: items.filter((x) => x.alone).map((x) => x.alone), after: lines.slice(end), looksSwapped, sure, guessed: false, build, cutOff, clipped };
+  return { intro: intro.join('\n\n'), alone: items.filter((x) => x.alone && !x.fine).map((x) => x.alone), after: lines.slice(end), looksSwapped, sure, guessed: false, build, cutOff, clipped };
 }
 
 // Reads lists with nothing between singer and song: "Tim Whiskey Johnny". Known full names help; otherwise the first word is the singer.

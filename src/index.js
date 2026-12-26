@@ -603,7 +603,7 @@ app.post('/herd/save', async (c) => {
   const day = new Date(`${date}T00:00:00Z`);
   if (!/^\d{4}-\d\d-\d\d$/.test(date) || isNaN(day) || day.toISOString().slice(0, 10) !== date) return c.json({ error: 'Pick a date.' }, 400);
   if (!Array.isArray(b.rows) || b.rows.length > 200) return c.json({ error: 'A setlist can have up to 200 songs.' }, 400);
-  const rows = b.rows.map((r, at) => ({ at, as_typed: str(r?.as_typed, 200), singer: str(r?.singer, 200), song: str(r?.song, 200), credit: str(r?.credit, 300), comment: str(r?.comment, 500), after_break: r?.after_break ? 1 : 0 })).filter((r) => r.singer || r.song || r.credit || r.comment);
+  const rows = b.rows.map((r, at) => ({ at, as_typed: str(r?.as_typed, 200), singer: str(r?.singer, 200), song: str(r?.song, 200), credit: str(r?.credit, 300), comment: str(r?.comment, 500), after_break: [1, 2].includes(Number(r?.after_break)) ? Number(r.after_break) : 0 })).filter((r) => r.singer || r.song || r.credit || r.comment);
   const book = await singerBook(c.env.DB);
   for (const r of rows) r.singer = book.read(r.singer);
 
@@ -793,7 +793,7 @@ app.get('/herd/import/:id{[0-9]+}', async (c) => {
     post.extra = post.rows.filter((r, i) => !have.has(here[i]));
     post.haveCount = have.size;
   }
-  return c.html(v.importPostPage(post, await sings(c.env.DB), c.req.query('error')));
+  return c.html(v.importPostPage({ ...post, rows: markBreaks(post.rows, post.text) }, await sings(c.env.DB), c.req.query('error')));
 });
 app.post('/herd/import/:id{[0-9]+}/draft', async (c) => {
   const db = c.env.DB, id = Number(c.req.param('id')), f = await c.req.parseBody();
